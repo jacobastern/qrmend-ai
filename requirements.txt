@@ -1,0 +1,14 @@
+numpy
+pillow
+opencv-python-headless
+zxing-cpp
+scipy
+scikit-image
+qrcode
+reedsolo
+scikit-learn
+joblib
+fastapi
+uvicorn
+python-multipart
+jinja2

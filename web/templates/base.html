@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }}</title>
+  <meta name="description" content="{{ meta_description }}">
+  <link rel="canonical" href="{{ canonical }}">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ title }}">
+  <meta property="og:description" content="{{ meta_description }}">
+  <meta property="og:url" content="{{ canonical }}">
+  <meta property="og:site_name" content="{{ brand }}">
+  <meta property="og:image" content="{{ site_url }}/static/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ title }}">
+  <meta name="twitter:description" content="{{ meta_description }}">
+  <meta name="twitter:image" content="{{ site_url }}/static/og-image.png">
+  <meta name="theme-color" content="#0b1020">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="application/ld+json">{{ jsonld | safe }}</script>
+</head>
+<body>
+<header class="nav">
+  <div class="container nav-inner">
+    <a class="brand" href="/" aria-label="{{ brand }} home">
+      <span class="brand-mark">QR</span>
+      <span class="brand-name">{{ brand }}</span>
+    </a>
+    <nav class="nav-links" aria-label="Main navigation">
+      <a href="/fix-qr-code">Fix QR Code</a>
+      <a href="/qr-code-repair">QR Code Repair</a>
+      <a href="/qr-code-recovery">QR Code Recovery</a>
+      <a href="/ai-qr-fixer">AI QR Fixer</a>
+      <a href="/benchmarks">Benchmarks</a>
+      <a href="/pricing">Pricing</a>
+      <a href="/blog/how-to-fix-damaged-qr-code">Guide</a>
+    </nav>
+    <a class="btn btn-small btn-primary" href="#fixer">Fix a QR Code</a>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <div class="eyebrow">{{ eyebrow }}</div>
+        <h1>{{ h1 }}</h1>
+        <p class="lead">{{ subhead }}</p>
+        <ul class="hero-points">
+          {% for p in points %}<li>{{ p }}</li>{% endfor %}
+        </ul>
+        <div class="hero-cta">
+          <a class="btn btn-primary btn-lg" href="#fixer">Upload a damaged QR code</a>
+          <a class="btn btn-ghost btn-lg" href="/pricing">See pricing</a>
+        </div>
+        <p class="micro">Free to try · No sign-up · Processed in memory, never stored</p>
+      </div>
+      <div class="hero-visual" aria-hidden="true">
+        <div class="qr-card card-a">
+          <div class="qr-pattern qr-damaged"></div>
+          <span>Damaged</span>
+        </div>
+        <div class="arrow">→</div>
+        <div class="qr-card card-b">
+          <div class="qr-pattern qr-fixed"></div>
+          <span>AI Fixed</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="proof-strip" aria-label="Benchmark results">
+    <div class="container proof-grid">
+      <div class="proof-item"><div class="proof-num">64.9%</div><div class="proof-label">recovered on 553 real QR codes that fail ZXing &amp; OpenCV</div></div>
+      <div class="proof-item"><div class="proof-num">0</div><div class="proof-label">false decodes — strict QR validation on every result</div></div>
+      <div class="proof-item"><div class="proof-num">+16.8 pts</div><div class="proof-label">lift from agentic AI fallback over deterministic engine</div></div>
+      <div class="proof-item"><div class="proof-num">99.4%</div><div class="proof-label">of repaired photos scan independently with ZXing</div></div>
+    </div>
+  </section>
+
+  {% if show_tool %}
+  <section id="fixer" class="section tool-section">
+    <div class="container">
+      <div class="section-head">
+        <h2>AI QR Fixer</h2>
+        <p>Upload a scratched, torn, stained, faded, blurry, or low-contrast QR code. We recover the exact payload, repair the original image pixel-by-pixel, and rebuild a fresh QR in the same format.</p>
+      </div>
+      <div class="tool">
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload a QR code image">
+          <input type="file" id="fileInput" accept="image/*" hidden>
+          <div class="dz-icon">⬆</div>
+          <div class="dz-title">Drop a QR image here, paste, or click to upload</div>
+          <div class="dz-sub">PNG, JPG, WEBP · up to 12 MB · photos of stickers, labels, receipts, packaging</div>
+          <div class="dz-actions">
+            <button class="btn btn-primary" id="pickBtn" type="button">Choose image</button>
+            <button class="btn btn-ghost" id="sampleBtn" type="button">Try a sample</button>
+          </div>
+        </div>
+        <div class="tool-status" id="status" role="status" aria-live="polite"></div>
+        <div class="result" id="result" hidden>
+          <div class="result-top">
+            <div class="result-text-wrap">
+              <div class="label">Recovered content</div>
+              <div class="decoded-text" id="decodedText"></div>
+              <div class="badges" id="badges"></div>
+              <div class="result-actions">
+                <button class="btn btn-small btn-primary" id="copyBtn" type="button">Copy text</button>
+                <a class="btn btn-small btn-ghost" id="openLinkBtn" target="_blank" rel="noopener" hidden>Open link</a>
+              </div>
+            </div>
+          </div>
+          <div class="result-grid">
+            <figure class="panel">
+              <figcaption>Original damaged QR</figcaption>
+              <img id="origImg" alt="Uploaded damaged QR code">
+            </figure>
+            <figure class="panel">
+              <figcaption>Pixel-wise repaired (original photo edited in place)</figcaption>
+              <img id="repairedImg" alt="Repaired QR code with original background preserved">
+              <a class="btn btn-small btn-primary" id="dlRepaired" download="repaired-qr.png">Download repaired PNG</a>
+            </figure>
+            <figure class="panel">
+              <figcaption>Clean QR crop</figcaption>
+              <img id="cleanImg" alt="Clean cropped QR code">
+              <a class="btn btn-small btn-ghost" id="dlClean" download="clean-qr.png">Download clean crop</a>
+            </figure>
+            <figure class="panel">
+              <figcaption>Fresh QR — same version, EC level &amp; mask</figcaption>
+              <img id="freshImg" alt="Freshly regenerated QR code">
+              <div class="btn-row">
+                <a class="btn btn-small btn-primary" id="dlFresh" download="fresh-qr.png">Download PNG</a>
+                <a class="btn btn-small btn-ghost" id="dlSvg" download="fresh-qr.svg">Download SVG</a>
+              </div>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if slug == 'home' %}
+  <section class="section">
+    <div class="container">
+      <div class="section-head">
+        <h2>Real damaged sticker. Real recovery.</h2>
+        <p>A scratched, worn Roborock QR sticker that ordinary scanners reject — decoded, repaired pixel-by-pixel in the original photo, and regenerated as a clean V7-M mask-6 QR code.</p>
+      </div>
+      <div class="showcase-grid">
+        <figure class="panel"><figcaption>Original damaged photo</figcaption><img src="/static/samples/unnamed.jpg" alt="Scratched Roborock QR sticker photo" loading="lazy"></figure>
+        <figure class="panel"><figcaption>Pixel-wise repaired (same photo, lighting &amp; sticker preserved)</figcaption><img src="/static/samples/unnamed_repaired.png" alt="Repaired Roborock QR sticker with clean QR code" loading="lazy"></figure>
+      </div>
+    </div>
+  </section>
+  <section class="section alt">
+    <div class="container">
+      <div class="section-head">
+        <h2>Benchmarked, not just claimed</h2>
+        <p>We built a real-world dataset of 553 QR photos that fail ZXing-C++ and OpenCV, then benchmarked deterministic decoding, agentic AI fallback, and vanilla vision models.</p>
+      </div>
+      <div class="table-wrap">
+        <table class="bench-table">
+          <thead><tr><th>System</th><th>Correct / 553</th><th>Rate</th><th>False decodes</th></tr></thead>
+          <tbody>
+            <tr><td>OpenCV QRCodeDetector (baseline)</td><td>—</td><td>fails on all</td><td>—</td></tr>
+            <tr><td>ZXing-C++ (baseline)</td><td>—</td><td>fails on all</td><td>—</td></tr>
+            <tr><td>Vanilla vision LLM (Qwen3-VL-235B, no tools)</td><td>2</td><td>0.4%</td><td class="bad">66</td></tr>
+            <tr><td>Vanilla vision LLM (Qwen3-VL-30B, no tools)</td><td>3</td><td>0.5%</td><td class="bad">158</td></tr>
+            <tr><td>{{ brand }} deterministic engine</td><td>266</td><td>48.1%</td><td>0</td></tr>
+            <tr class="hl"><td><strong>{{ brand }} + agentic DeepSeek fallback</strong></td><td><strong>359</strong></td><td><strong>64.9%</strong></td><td><strong>0</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-note">Full methodology, ablations and failure cases: <a href="/benchmarks">see benchmarks →</a></p>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="section">
+    <div class="container">
+      <div class="section-head">
+        <h2>Why {{ brand }} beats ordinary QR scanners</h2>
+        <p>Regular scanners give up when error correction is exhausted. Our AI QR fixer combines computer vision, AI module classification and Reed–Solomon erasure decoding to recover codes others can’t.</p>
+      </div>
+      <div class="features">
+        <article class="feature">
+          <div class="feature-icon">🧠</div>
+          <h3>AI module recovery</h3>
+          <p>A trained module classifier scores every QR square from patch intensity, texture, scratch and gradient cues — so faded or scratched modules are read instead of guessed by a single global threshold.</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon">🛠️</div>
+          <h3>Reed–Solomon erasure decoding</h3>
+          <p>We locate damaged codewords and pass them as erasures to each RS block, doubling the correction budget (2e + s ≤ d) and decoding partially unreadable codes.</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon">🎨</div>
+          <h3>Pixel-wise repair</h3>
+          <p>Unlike “contrast” filters, we edit the original photo in place: only the QR modules are repainted using the decoded matrix and local ink/paper illumination, preserving the sticker, lighting and background.</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon">⚡</div>
+          <h3>Format-preserving regeneration</h3>
+          <p>Need a clean replacement? We rebuild a fresh QR using the exact same version, error-correction level and mask pattern as the original, as PNG and vector SVG.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section alt">
+    <div class="container">
+      <div class="section-head">
+        <h2>Built for the damage real QR codes get</h2>
+        <p>From warehouse labels and restaurant stickers to event tickets and product packaging.</p>
+      </div>
+      <div class="chips">
+        {% for d in damage_types %}<span class="chip">{{ d }}</span>{% endfor %}
+      </div>
+    </div>
+  </section>
+
+  {% if slug == 'benchmarks' %}
+  <section class="section">
+    <div class="container">
+      <div class="section-head">
+        <h2>553 real conventional-failure QR codes</h2>
+        <p>Benchmark run Dec 2026 · ZXing-C++ 3.2.3 (QR-only) + OpenCV 5.1 QRCodeDetector · ground truth verified per image.</p>
+      </div>
+      <div class="table-wrap">
+        <table class="bench-table">
+          <thead><tr><th>System</th><th>Correct / 553</th><th>Rate</th><th>False decodes</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>ZXing-C++ / OpenCV baselines</td><td>—</td><td>fail on all</td><td>—</td><td>dataset inclusion criterion</td></tr>
+            <tr><td>Vanilla Qwen3-VL-30B (1 call, no tools)</td><td>3</td><td>0.5%</td><td class="bad">158 (28.6%)</td><td>confident hallucinations</td></tr>
+            <tr><td>Vanilla Qwen3-VL-235B (1 call, no tools)</td><td>2</td><td>0.4%</td><td class="bad">66 (11.9%)</td><td>mostly UNREADABLE</td></tr>
+            <tr><td>{{ brand }} deterministic engine (Tier 1)</td><td>266</td><td>48.1%</td><td>0</td><td>4.3s mean · CPU only</td></tr>
+            <tr><td>Agentic DeepSeek fallback on 287 failures</td><td>93 / 287</td><td>32.4% of failures</td><td>0</td><td>11.3 steps · 42.8s · $0.0025/failure</td></tr>
+            <tr class="hl"><td><strong>{{ brand }} two-tier pipeline</strong></td><td><strong>359</strong></td><td><strong>64.9%</strong></td><td><strong>0</strong></td><td><strong>+16.8 pts over deterministic</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="table-note">Independent labeled sources only (416 images, excluding Roboflow self-labeled): 222/416 (53.4%) combined, 0 false. Repair: 99.4% of repaired photos scan with ZXing, 96.5% module accuracy, 100% fresh same-format QR.</p>
+    </div>
+  </section>
+  <section class="section alt">
+    <div class="container">
+      <div class="section-head"><h2>Real photos from the benchmark</h2><p>A sample of the 553 conventional-failure images — signs, plaques, labels, screens, curved surfaces, glare, blur and wear.</p></div>
+      <figure class="panel"><img src="/static/samples/real_samples_montage.jpg" alt="Montage of real damaged QR code photos from the benchmark dataset" loading="lazy"></figure>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if content_blocks %}
+  <section class="section">
+    <div class="container narrow prose">
+      {% for block in content_blocks %}
+        {% if block['type'] == 'h2' %}<h2>{{ block['text'] }}</h2>
+        {% elif block['type'] == 'h3' %}<h3>{{ block['text'] }}</h3>
+        {% elif block['type'] == 'p' %}<p>{{ block['text'] }}</p>
+        {% elif block['type'] == 'ul' %}<ul>{% for li in block['items'] %}<li>{{ li }}</li>{% endfor %}</ul>
+        {% elif block['type'] == 'steps' %}<ol class="steps">{% for li in block['items'] %}<li>{{ li }}</li>{% endfor %}</ol>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="section alt">
+    <div class="container narrow">
+      <div class="section-head">
+        <h2>Frequently asked questions</h2>
+      </div>
+      <div class="faq">
+        {% for qa in faqs %}
+        <details>
+          <summary>{{ qa.q }}</summary>
+          <p>{{ qa.a }}</p>
+        </details>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="cta-band">
+    <div class="container cta-inner">
+      <div>
+        <h2>Stop guessing. Fix the QR code.</h2>
+        <p>Upload your damaged code and get the content, a repaired image, and a fresh QR in seconds.</p>
+      </div>
+      <a class="btn btn-primary btn-lg" href="#fixer">Fix QR Code Now</a>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container footer-grid">
+    <div>
+      <div class="brand"><span class="brand-mark">QR</span><span class="brand-name">{{ brand }}</span></div>
+      <p class="footer-note">AI QR fixer for scratched, torn, faded, stained and blurry QR codes. Decode · Repair · Regenerate.</p>
+    </div>
+    <div>
+      <h4>Tools</h4>
+      <a href="/fix-qr-code">Fix QR Code</a>
+      <a href="/qr-code-repair">QR Code Repair</a>
+      <a href="/qr-code-recovery">QR Code Recovery</a>
+      <a href="/ai-qr-fixer">AI QR Fixer</a>
+      <a href="/benchmarks">Benchmarks</a>
+    </div>
+    <div>
+      <h4>Company</h4>
+      <a href="/pricing">Pricing</a>
+      <a href="/blog/how-to-fix-damaged-qr-code">Damaged QR Guide</a>
+      <a href="/api-docs">API</a>
+      <a href="mailto:hello@example.com">Contact</a>
+    </div>
+    <div>
+      <h4>Legal</h4>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+      <p class="footer-note small">QR Code is a registered trademark of DENSO WAVE INCORPORATED. {{ brand }} is not affiliated with DENSO WAVE.</p>
+    </div>
+  </div>
+  <div class="container copyright">© 2026 {{ brand }}. All rights reserved.</div>
+</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

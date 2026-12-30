@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: qrmend-ai
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: 0.5c-512mb
+    healthCheckPath: /api/health
+    envVars:
+      - key: QR_BRAND
+        value: QRmend AI
+      - key: SITE_URL
+        value: https://qrmend.jacobastern.com
+      - key: QR_AGENT_FALLBACK
+        value: auto
+      - key: QR_AGENT_MAX_STEPS
+        value: "10"
+      - key: QR_AGENT_TIME_BUDGET
+        value: "60"
+      - key: DEEPINFRA_API_KEY
+        sync: false

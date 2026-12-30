@@ -1,0 +1,8 @@
+{
+  "val_module_accuracy": 0.9846192514756438,
+  "val_auc": 0.9993779426101783,
+  "n_train": 202329,
+  "n_val": 123336,
+  "features": 42,
+  "train_images": 450
+}

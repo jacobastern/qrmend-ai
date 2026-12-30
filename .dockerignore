@@ -1,0 +1,12 @@
+.git
+.pylibs
+__pycache__
+*.pyc
+data/damaged
+data/clean
+data/masks
+real_data
+fail_cases
+bench/results
+node_modules
+mobile
