@@ -48,75 +48,7 @@
   </div>
 </header>
 
-<main>
-  <section class="hero">
-    <div class="container hero-grid">
-      <div class="hero-copy">
-        <div class="eyebrow"><span class="pulse"></span>{{ eyebrow }}</div>
-        <h1>{{ h1 }}</h1>
-        <p class="lead">{{ subhead }}</p>
-        <ul class="hero-points">
-          {% for p in points %}<li>{{ p }}</li>{% endfor %}
-        </ul>
-        <div class="hero-cta">
-          <a class="btn btn-primary btn-lg" href="#fixer">Upload a damaged QR code</a>
-          <a class="btn btn-ghost btn-lg" href="#examples">See real rescues</a>
-        </div>
-        <div class="trust-row">
-          <span>Free to try</span>
-          <span>No sign-up</span>
-          <span>Processed in memory</span>
-          <span>Never a guessed payload</span>
-        </div>
-      </div>
-      <div class="hero-visual">
-        <div class="rescue-window">
-          <div class="rescue-bar">
-            <span class="win-dots"><i></i><i></i><i></i></span>
-            <span class="rescue-bar-title">RESCUE REPORT · ROBOROCK STICKER</span>
-            <span class="status-pill ok">✓ Verified</span>
-          </div>
-          <div class="rescue-stage">
-            <figure class="rescue-shot before">
-              <img src="/static/samples/unnamed.jpg" alt="Scratched QR sticker before repair">
-              <figcaption>Damaged input</figcaption>
-            </figure>
-            <div class="rescue-arrow" aria-hidden="true">→</div>
-            <figure class="rescue-shot after">
-              <img src="/static/samples/unnamed_repaired.png" alt="Same sticker repaired pixel-by-pixel">
-              <figcaption>Pixel-wise repaired</figcaption>
-            </figure>
-          </div>
-          <div class="rescue-foot">
-            <span><b>V7</b> · EC M · Mask 6</span>
-            <span class="mono">0 false decodes</span>
-            <span class="ok-text">Scans again ✓</span>
-          </div>
-        </div>
-        <div class="float-chip chip-a"><b>0</b><span>false decodes</span></div>
-        <div class="float-chip chip-b"><b>{{ stats.det_rate }}</b><span>deterministic rescue rate</span></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="proof-strip" aria-label="Benchmark results">
-    <div class="container proof-grid">
-      <div class="proof-item"><div class="proof-num">{{ stats.comb_rate }}</div><div class="proof-label">full pipeline rescue rate on {{ stats.n }} real damaged QR photos that fail ZXing &amp; OpenCV</div></div>
-      <div class="proof-item"><div class="proof-num">{{ stats.det_rate }}</div><div class="proof-label">deterministic engine alone — no LLM, local, fast ({{ stats.det_latency_median }}s median)</div></div>
-      <div class="proof-item"><div class="proof-num">0</div><div class="proof-label">false decodes — strict bitstream, padding and format validation on every result</div></div>
-      <div class="proof-item"><div class="proof-num">{{ stats.ean_rate }}</div><div class="proof-label">EAN Check on the same {{ stats.n }} images — we publish where competitors win, too</div></div>
-    </div>
-  </section>
-
-  {% if show_tool %}
-  <section id="fixer" class="section tool-section">
-    <div class="container">
-      <div class="section-head">
-        <div class="kicker">The rescue tool</div>
-        <h2>Drop a damaged QR code. Get it back.</h2>
-        <p>Scratched, torn, faded, stained, glared, curved or blurry — we sweep multiple restorations, classify every module, correct Reed–Solomon errors and erasures, and verify the payload before showing it.</p>
-      </div>
-      <div class="tool">
+{% macro rescue_tool_main() %}
         <div class="tool-main">
           <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload a QR code image">
             <input type="file" id="fileInput" accept="image/*" hidden>
@@ -187,6 +119,98 @@
             </div>
           </div>
         </div>
+{% endmacro %}
+
+<main>
+  <section class="hero">
+    <div class="container hero-grid">
+      {% if show_tool and slug == 'home' %}
+      <div class="hero-tool-card" id="fixer">
+        <div class="eyebrow"><span class="pulse"></span>{{ eyebrow }}</div>
+        <h1 class="hero-tool-h1">{{ h1 }}</h1>
+        <p class="lead compact">{{ subhead }}</p>
+        {{ rescue_tool_main() }}
+        <div class="hero-perks">
+          <span>✓ Verified payload</span>
+          <span>✓ Pixel-wise photo repair</span>
+          <span>✓ Fresh same-format QR</span>
+          <span>✓ No sign-up</span>
+        </div>
+      </div>
+      {% else %}
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="pulse"></span>{{ eyebrow }}</div>
+        <h1>{{ h1 }}</h1>
+        <p class="lead">{{ subhead }}</p>
+        <ul class="hero-points">
+          {% for p in points %}<li>{{ p }}</li>{% endfor %}
+        </ul>
+        <div class="hero-cta">
+          <a class="btn btn-primary btn-lg" href="#fixer">Upload a damaged QR code</a>
+          <a class="btn btn-ghost btn-lg" href="#examples">See real rescues</a>
+        </div>
+        <div class="trust-row">
+          <span>Free to try</span>
+          <span>No sign-up</span>
+          <span>Processed in memory</span>
+          <span>Never a guessed payload</span>
+        </div>
+      </div>
+      {% endif %}
+      <div class="hero-visual">
+        <div class="rescue-window">
+          <div class="rescue-bar">
+            <span class="win-dots"><i></i><i></i><i></i></span>
+            <span class="rescue-bar-title">RESCUE REPORT · ROBOROCK STICKER</span>
+            <span class="status-pill ok">✓ Verified</span>
+          </div>
+          <div class="rescue-stage">
+            <figure class="rescue-shot before">
+              <img src="/static/samples/unnamed.jpg" alt="Scratched QR sticker before repair">
+              <figcaption>Damaged input</figcaption>
+            </figure>
+            <div class="rescue-arrow" aria-hidden="true">→</div>
+            <figure class="rescue-shot after">
+              <img src="/static/samples/unnamed_repaired.png" alt="Same sticker repaired pixel-by-pixel">
+              <figcaption>Pixel-wise repaired</figcaption>
+            </figure>
+          </div>
+          <div class="rescue-foot">
+            <span><b>V7</b> · EC M · Mask 6</span>
+            <span class="mono">0 false decodes</span>
+            <span class="ok-text">Scans again ✓</span>
+          </div>
+        </div>
+        {% if show_tool and slug == 'home' %}
+        <div class="hero-mini-row">
+          <div><b>{{ stats.comb_rate }}</b><span>rescued on {{ stats.n }} real photos</span></div>
+          <div><b>0</b><span>false decodes</span></div>
+          <div><b>3</b><span>outputs per upload</span></div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  <section class="proof-strip" aria-label="Benchmark results">
+    <div class="container proof-grid">
+      <div class="proof-item"><div class="proof-num">{{ stats.comb_rate }}</div><div class="proof-label">full pipeline rescue rate on {{ stats.n }} real damaged QR photos that fail ZXing &amp; OpenCV</div></div>
+      <div class="proof-item"><div class="proof-num">{{ stats.det_rate }}</div><div class="proof-label">deterministic engine alone — no LLM, local, fast ({{ stats.det_latency }}s median)</div></div>
+      <div class="proof-item"><div class="proof-num">0</div><div class="proof-label">false decodes — strict bitstream, padding and format validation on every result</div></div>
+      <div class="proof-item"><div class="proof-num">{{ stats.ean_rate }}</div><div class="proof-label">EAN Check on the same {{ stats.n }} images — we publish where competitors win, too</div></div>
+    </div>
+  </section>
+
+  {% if show_tool and slug != 'home' %}
+  <section id="fixer" class="section tool-section">
+    <div class="container">
+      <div class="section-head">
+        <div class="kicker">The rescue tool</div>
+        <h2>Drop a damaged QR code. Get it back.</h2>
+        <p>Scratched, torn, faded, stained, glared, curved or blurry — we sweep multiple restorations, classify every module, correct Reed–Solomon errors and erasures, and verify the payload before showing it.</p>
+      </div>
+      <div class="tool">
+        {{ rescue_tool_main() }}
         <aside class="tool-aside">
           <div class="aside-card">
             <div class="aside-kicker">What you get</div>
