@@ -7,9 +7,9 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: QR_BRAND
-        value: QRmend AI
+        value: QR Angel
       - key: SITE_URL
-        value: https://qrmend.jacobastern.com
+        value: https://qr-angel.net
       - key: QR_AGENT_FALLBACK
         value: auto
       - key: QR_AGENT_MAX_STEPS

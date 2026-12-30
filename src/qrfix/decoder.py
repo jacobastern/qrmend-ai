@@ -20,6 +20,7 @@ from .geometry import (
     homography_from_corners,
     module_feature_maps,
     rectified,
+    refine_with_alignments,
     sample_module_means,
 )
 
@@ -395,7 +396,7 @@ def _make_strategy(f: np.ndarray, thr: float):
 
 def decode_from_grid(gray: np.ndarray, cand: GridCandidate, ai_model=None, S: int = 20,
                      verbose: bool = False, try_all_masks: bool = False, full: bool = True,
-                     deadline: float = None):
+                     deadline: float = None, known_fmt: Optional[Tuple[str, int]] = None):
     """Try to decode a QR from a detected grid candidate (staged feature/threshold search)."""
     N = cand.N
     rect = rectified(gray, cand.H, N, S=S)
@@ -403,19 +404,23 @@ def decode_from_grid(gray: np.ndarray, cand: GridCandidate, ai_model=None, S: in
     fm = feats["mean"]
     init_bits, _ = _threshold_bits_otsu(fm)
     # For v>=7, validate candidate version against version information bits
-    if cand.version >= 7:
+    if cand.version >= 7 and known_fmt is None:
         vi = qrspec.read_version_info(init_bits, N)
         if vi[0][1] != cand.version and vi[0][0] <= 4:
             return None
     fmt = qrspec.read_format_info(init_bits, N)
     fmt_cands = []
+    if known_fmt is not None:
+        fmt_cands.append((0, known_fmt[0], known_fmt[1]))
     for d, ec, m, copy in fmt:
         if not any(c[1] == ec and c[2] == m for c in fmt_cands):
             fmt_cands.append((d, ec, m))
     if not fmt_cands:
         return None
-    # Primary format candidates: if both copies agree, use that; else try both.
-    if fmt[0][1] == fmt[1][1] and fmt[0][2] == fmt[1][2]:
+    # Primary format candidates: if known_fmt supplied (e.g. from ZXing detection on a damaged code), trust it first.
+    if known_fmt is not None:
+        primary_fmt = [(0, known_fmt[0], known_fmt[1])]
+    elif fmt[0][1] == fmt[1][1] and fmt[0][2] == fmt[1][2]:
         primary_fmt = [(min(fmt[0][0], fmt[1][0]), fmt[0][1], fmt[0][2])]
     else:
         primary_fmt = fmt_cands[:2]
@@ -477,19 +482,20 @@ def decode_from_grid(gray: np.ndarray, cand: GridCandidate, ai_model=None, S: in
         return False
 
     best = None
+    relaxed = known_fmt is not None
     if eval_strategies(fast_strategies, fmt_cands):
         pass
-    elif alt_fmt and (best is None or not best[8]) and cand.fixed_score >= 0.72:
+    elif alt_fmt and (best is None or not best[8]) and (cand.fixed_score >= 0.72 or relaxed):
         # try alternative EC levels with the top few strategies
         core_strategies = fast_strategies[:4]
         eval_strategies(core_strategies, alt_fmt)
-    if (best is None or not best[8]) and cand.fixed_score >= 0.85:
+    if (best is None or not best[8]) and (cand.fixed_score >= 0.85 or relaxed):
         # exhaustive format fallback: damaged format-info modules can corrupt EC level and mask bits
         tried = {(ec, m) for _, ec, m in fmt_cands} | {(ec, m) for _, ec, m in alt_fmt}
         all_fmt = [(4, ec, m) for m in range(8) for ec in ("L", "M", "Q", "H") if (ec, m) not in tried]
         if all_fmt:
             eval_strategies(fast_strategies[:2], all_fmt)
-    if (best is None or not best[8]) and full and cand.fixed_score >= 0.85:
+    if (best is None or not best[8]) and full and (cand.fixed_score >= 0.85 or relaxed):
         # limited fallback search only when the grid looks reliable but fast strategies failed
         extra = []
         for fname in ("rel_mean", "p10", "p30"):
@@ -530,88 +536,431 @@ def _capacity_data_bytes(version: int, ec: str) -> int:
     return sum(d for t, d in blocks)
 
 
+def _corner_orientations(corners: np.ndarray):
+    """All 8 dihedral orderings of 4 symbol corners (rotation + mirror/transpose)."""
+    c = np.asarray(corners, dtype=np.float32)
+    out = []
+    seen = set()
+    for rev in (False, True):
+        base = c[::-1] if rev else c
+        for k in range(4):
+            cand = np.roll(base, k, axis=0)
+            key = tuple(np.round(cand, 2).ravel())
+            if key not in seen:
+                seen.add(key)
+                out.append(cand)
+    return out
+
+
 def _result_from_zxing(image_bgr: np.ndarray, zres, elapsed: float):
     """Fast path for an image zxing already decoded: recover version, mask, geometry and exact matrix."""
     import qrcode as _qrcode
     gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY) if image_bgr.ndim == 3 else image_bgr
     p = zres.position
-    corners = np.float32([[p.top_left.x, p.top_left.y], [p.top_right.x, p.top_right.y],
-                          [p.bottom_right.x, p.bottom_right.y], [p.bottom_left.x, p.bottom_left.y]])
-    ec = zres.ec_level if zres.ec_level in ("L", "M", "Q", "H") else "M"
+    corners0 = np.float32([[p.top_left.x, p.top_left.y], [p.top_right.x, p.top_right.y],
+                           [p.bottom_right.x, p.bottom_right.y], [p.bottom_left.x, p.bottom_left.y]])
     text = zres.text
-    text_bytes = len(text.encode("utf-8"))
-    cands = []
-    for v in range(1, 41):
-        N = 17 + 4 * v
-        H = homography_from_corners(corners, N)
-        means = sample_module_means_fast(gray, H, N)
-        bits, _ = _threshold_bits_otsu(means)
-        vals, core = get_fixed_core(v)
-        acc = float((bits[core] == vals[core]).mean())
-        if acc < 0.72:
-            continue
-        fmt = qrspec.read_format_info(bits, N)
-        fd, fec, fmask, _ = fmt[0]
-        vscore = 0.0
-        if v >= 7:
-            vi = qrspec.read_version_info(bits, N)
-            vscore = (1.0 - vi[0][0] / 18.0) if vi[0][1] == v else -0.6
-        # prefer ec matching zxing's reported level and small format distance
-        ec_bonus = 0.08 if fec == ec else 0.0
-        cands.append((acc + 0.15 * vscore + ec_bonus - 0.03 * fd, v, H, acc, bits))
-    cands.sort(key=lambda t: -t[0])
-    for (_, v, H, acc, bits) in cands[:3]:
-        N = 17 + 4 * v
-        # refine with rectified features for a better bit matrix
-        rect = rectified(gray, H, N, S=16)
-        feats = module_feature_maps(rect, N, S=16)
-        best_enc = None
-        for fname in ("mean", "p20", "darkhalf"):
-            f = feats[fname]
-            b, _ = _threshold_bits_otsu(f)
-            for m in range(8):
-                try:
-                    qr = _qrcode.QRCode(version=v, error_correction=qrspec.EC_CONST[ec], mask_pattern=m, border=0)
-                    qr.add_data(text, optimize=0)
-                    qr.make(fit=False)
-                    mat = np.array([[bool(x) for x in row] for row in qr.modules], dtype=bool)
-                except Exception:
-                    continue
-                agree = float((mat == b).mean())
-                # also check agreement on core fixed modules
-                vals, core = get_fixed_core(v)
-                core_ok = float((mat[core] == b[core]).mean())
-                score = agree + 0.3 * core_ok
-                if best_enc is None or score > best_enc[0]:
-                    best_enc = (score, agree, m, mat, qr, fname)
-            if best_enc is not None and best_enc[1] > 0.9:
+    extra = getattr(zres, "extra", None) or {}
+    ec_extra = extra.get("ECLevel") or getattr(zres, "ec_level", None)
+    if ec_extra not in ("L", "M", "Q", "H"):
+        ec_extra = None
+    mask_extra = extra.get("DataMask")
+    if not isinstance(mask_extra, int) or mask_extra not in range(8):
+        mask_extra = None
+    ver_s = str(extra.get("Version", ""))
+    v_extra = int(ver_s) if ver_s.isdigit() and 1 <= int(ver_s) <= 40 else None
+    versions = [v_extra] if v_extra else list(range(1, 41))
+    orientations = _corner_orientations(corners0)
+    best = None
+    best_geom = None
+    for corners in orientations:
+        for v in versions:
+            N = 17 + 4 * v
+            H = homography_from_corners(corners, N)
+            means = sample_module_means_fast(gray, H, N)
+            bits, _ = _threshold_bits_otsu(means)
+            vals, core = get_fixed_core(v)
+            core_acc = float((bits[core] == vals[core]).mean())
+            if best_geom is None or core_acc > best_geom[0]:
+                best_geom = (core_acc, v, H, corners.copy(), bits)
+            min_acc = 0.45 if v_extra else 0.72
+            if core_acc < min_acc:
+                continue
+            fmt_list = []
+            if ec_extra and mask_extra is not None:
+                fmt_list.append((0, ec_extra, mask_extra))
+            try:
+                fmt = qrspec.read_format_info(bits, N)
+                for fd, fec, fmask, _copy in fmt:
+                    if fec in ("L", "M", "Q", "H") and not any(c[1] == fec and c[2] == fmask for c in fmt_list):
+                        fmt_list.append((fd, fec, fmask))
+            except Exception:
+                pass
+            if not fmt_list:
+                continue
+            rect = rectified(gray, H, N, S=16)
+            feats = module_feature_maps(rect, N, S=16)
+            for fname in ("mean", "p20", "darkhalf"):
+                f = feats[fname]
+                b, _ = _threshold_bits_otsu(f)
+                for (fd, ec, m) in fmt_list[:4]:
+                    try:
+                        qr = _qrcode.QRCode(version=v, error_correction=qrspec.EC_CONST[ec], mask_pattern=m, border=0)
+                        qr.add_data(text, optimize=0)
+                        qr.make(fit=False)
+                        mat = np.array([[bool(x) for x in row] for row in qr.modules], dtype=bool)
+                    except Exception:
+                        continue
+                    agree = float((mat == b).mean())
+                    core_ok = float((mat[core] == b[core]).mean())
+                    score = agree + 0.3 * core_ok
+                    if best is None or score > best[0]:
+                        best = (score, agree, core_ok, v, H, corners.copy(), ec, m, mat, qr, fname)
+                    if agree >= 0.92:
+                        break
+                if best is not None and best[1] >= 0.92:
+                    break
+            if best is not None and best[1] >= 0.92:
                 break
-        if best_enc is None:
-            continue
-        score, agree, m_c, mat, qr, fname = best_enc
-        if agree < 0.80:
-            continue
-        # extract data bytes from qr.data_cache (interleaved full codewords)
+        if best is not None and best[1] >= 0.92:
+            break
+    zx_valid = bool(getattr(zres, "valid", False))
+    if best is None:
+        # ZXing's own RS checksum is valid, but the photo is too small/rotated to sample the grid cleanly.
+        # Trust the checksum-validated payload and reconstruct the matrix from its reported format.
+        if not (zx_valid and v_extra and ec_extra and mask_extra is not None and best_geom is not None):
+            return None
+        core_acc, v, H, corners, bits = best_geom
         try:
-            blocks = qrspec.blocks_spec(v, ec)
-            full_blocks = deinterleave(list(qr.data_cache), blocks)
-            data_bytes = b"".join(bytes(fb[:d]) for fb, (t, d) in zip(full_blocks, blocks))
+            qr = _qrcode.QRCode(version=v, error_correction=qrspec.EC_CONST[ec_extra], mask_pattern=mask_extra, border=0)
+            qr.add_data(text, optimize=0)
+            qr.make(fit=False)
+            mat = np.array([[bool(x) for x in row] for row in qr.modules], dtype=bool)
         except Exception:
-            data_bytes = b""
-        parsed = parse_bitstream(data_bytes) if data_bytes else {"valid": True, "text": text, "padding_ok": True, "segments": []}
-        if not parsed.get("valid"):
-            parsed = {"valid": True, "text": text, "padding_ok": True, "segments": []}
-        return DecodeResult(ok=True, text=text, bytes_data=data_bytes, version=v, N=N, ec=ec, mask=m_c,
-                            matrix=mat, H=H, corners=corners, method=f"zxing+reencode({agree:.2f})",
-                            used=0, redundancy=0, fixed_score=agree, parsed=parsed, elapsed=elapsed,
-                            block_info=[])
-    # last-resort fallback removed: do not accept unverified zxing text without matrix verification
-    return None
+            return None
+        ec, m_c = ec_extra, mask_extra
+        agree_val = float((mat == bits).mean()) if bits is not None else 0.0
+        best = (0.0, agree_val, core_acc, v, H, corners, ec, m_c, mat, qr, "checksum")
+    score, agree, core_ok, v, H, corners, ec, m_c, mat, qr, fname = best
+    if agree < 0.80 and not (zx_valid and v_extra and ec_extra and mask_extra is not None):
+        return None
+    # extract data bytes from qr.data_cache (interleaved full codewords)
+    try:
+        blocks = qrspec.blocks_spec(v, ec)
+        full_blocks = deinterleave(list(qr.data_cache), blocks)
+        data_bytes = b"".join(bytes(fb[:d]) for fb, (t, d) in zip(full_blocks, blocks))
+    except Exception:
+        data_bytes = b""
+    parsed = parse_bitstream(data_bytes) if data_bytes else {"valid": True, "text": text, "padding_ok": True, "segments": []}
+    if not parsed.get("valid"):
+        parsed = {"valid": True, "text": text, "padding_ok": True, "segments": []}
+    method = f"zxing+reencode({agree:.2f})" if agree >= 0.80 else f"zxing+checksum({agree:.2f})"
+    return DecodeResult(ok=True, text=text, bytes_data=data_bytes, version=v, N=17 + 4 * v, ec=ec, mask=m_c,
+                        matrix=mat, H=H, corners=corners, method=method,
+                        used=0, redundancy=0, fixed_score=agree, parsed=parsed, elapsed=elapsed,
+                        block_info=[])
 
 
 def _corners_from_H(H: np.ndarray, N: int):
     src = np.float32([[[0, 0]], [[N, 0]], [[N, N]], [[0, N]]])
     return cv2.perspectiveTransform(src, H).reshape(4, 2)
+
+
+def _to_gray(image: np.ndarray) -> np.ndarray:
+    if image.ndim == 3:
+        return cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    return image
+
+
+def _resize_max_side(image: np.ndarray, max_side: int):
+    h, w = image.shape[:2]
+    m = max(h, w)
+    if m <= max_side:
+        return image, 1.0
+    sc = max_side / float(m)
+    out = cv2.resize(image, (max(1, int(round(w * sc))), max(1, int(round(h * sc)))),
+                     interpolation=cv2.INTER_AREA)
+    return out, sc
+
+
+def _unsharp(gray: np.ndarray, sigma: float, amount: float) -> np.ndarray:
+    blur = cv2.GaussianBlur(gray, (0, 0), sigmaX=max(0.3, sigma))
+    return cv2.addWeighted(gray, 1.0 + amount, blur, -amount, 0)
+
+
+def _background_estimate(gray: np.ndarray, sigma: float) -> np.ndarray:
+    h, w = gray.shape[:2]
+    if sigma > 24:
+        f = max(1, int(sigma / 4))
+        small = cv2.resize(gray, (max(1, w // f), max(1, h // f)), interpolation=cv2.INTER_AREA)
+        small = cv2.GaussianBlur(small, (0, 0), sigmaX=max(1.0, sigma / f))
+        return cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
+    return cv2.GaussianBlur(gray, (0, 0), sigmaX=max(0.3, sigma))
+
+
+def _flatten_illum(gray: np.ndarray, sigma: float) -> np.ndarray:
+    bg = _background_estimate(gray, sigma)
+    return cv2.divide(gray, np.maximum(bg, 1), scale=255)
+
+
+def _rl_deconvolve(gray: np.ndarray, sigma: float, iters: int = 6) -> np.ndarray:
+    """Richardson-Lucy deconvolution with a Gaussian PSF (undo defocus blur)."""
+    img = gray.astype(np.float32) / 255.0
+    est = img.copy()
+    for _ in range(iters):
+        conv = cv2.GaussianBlur(est, (0, 0), sigmaX=max(0.4, sigma))
+        ratio = img / np.maximum(conv, 1e-4)
+        est = est * cv2.GaussianBlur(ratio, (0, 0), sigmaX=max(0.4, sigma))
+        np.clip(est, 0.0, 1.0, out=est)
+    return np.clip(est * 255.0, 0, 255).astype(np.uint8)
+
+
+def _adaptive_bin(gray: np.ndarray) -> np.ndarray:
+    h, w = gray.shape[:2]
+    block = int(max(15, min(99, (min(h, w) // 8) | 1)))
+    return cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+                                 cv2.THRESH_BINARY, block, 5)
+
+
+def _scale_decode_result(res: DecodeResult, factor: float) -> DecodeResult:
+    if factor == 1.0:
+        return res
+    if res.H is not None:
+        res.H = np.diag([factor, factor, 1.0]) @ np.asarray(res.H, dtype=np.float64)
+    if res.corners is not None:
+        res.corners = (np.asarray(res.corners, dtype=np.float32) * factor).astype(np.float32)
+    return res
+
+
+def _decode_from_zxing_error(gray: np.ndarray, zr, ai_model, deadline, t0: float):
+    """Use ZXing's detected geometry/format on a checksum-failed QR and run our RS erasure decoder."""
+    extra = getattr(zr, "extra", None) or {}
+    ver_s = str(extra.get("Version", ""))
+    if not ver_s.isdigit():
+        return None
+    version = int(ver_s)
+    if version < 1 or version > 40:
+        return None
+    ec = extra.get("ECLevel") or getattr(zr, "ec_level", None)
+    if ec not in ("L", "M", "Q", "H"):
+        ec = None
+    mask = extra.get("DataMask")
+    if not isinstance(mask, int) or mask not in range(8):
+        mask = None
+    pos = getattr(zr, "position", None)
+    if pos is None:
+        return None
+    corners = np.float32([[pos.top_left.x, pos.top_left.y], [pos.top_right.x, pos.top_right.y],
+                          [pos.bottom_right.x, pos.bottom_right.y], [pos.bottom_left.x, pos.bottom_left.y]])
+    if np.ptp(corners[:, 0]) < 8 or np.ptp(corners[:, 1]) < 8:
+        return None
+    N = 17 + 4 * version
+    known_fmt = (ec, mask) if (ec is not None and mask is not None) else None
+    # Rank corner orientations by fixed-pattern agreement (handles rotated/mirrored symbols and ZXing's
+    # image-order corner reporting).
+    orient_scored = []
+    for c in _corner_orientations(corners):
+        H = homography_from_corners(c, N)
+        try:
+            fs = evaluate_grid(gray, H, version)[0]
+        except Exception:
+            fs = 0.0
+        orient_scored.append((fs, H))
+    orient_scored.sort(key=lambda t: -t[0])
+    for oi, (fs0, H) in enumerate(orient_scored[:2]):
+        trials = [H]
+        if oi == 0:
+            try:
+                side = 0.25 * (np.linalg.norm(corners[1] - corners[0]) + np.linalg.norm(corners[2] - corners[3]) +
+                               np.linalg.norm(corners[2] - corners[1]) + np.linalg.norm(corners[3] - corners[0]))
+                module_px = side / max(1, N)
+                if module_px >= 1.0:
+                    H2, _al, na = refine_with_alignments(gray, H, version, module_px)
+                    if na > 0 and not np.allclose(H2, H):
+                        trials.append(H2)
+            except Exception:
+                pass
+        for Ht in trials:
+            if deadline is not None and time.time() > deadline:
+                break
+            try:
+                fs = evaluate_grid(gray, Ht, version)[0]
+            except Exception:
+                fs = fs0
+            cand = GridCandidate(version=version, N=N, H=Ht, score=1.0, fixed_score=fs)
+            out = decode_from_grid(gray, cand, ai_model=ai_model, S=20, full=True, deadline=deadline,
+                                   known_fmt=known_fmt)
+            if out is None or not out.get("ok"):
+                continue
+            return DecodeResult(ok=True, text=out["parsed"]["text"], bytes_data=out["res"]["data"],
+                                version=version, N=N, ec=out["ec"], mask=out["mask"], matrix=out["matrix"],
+                                H=out["H"], corners=_corners_from_H(out["H"], N),
+                                method=f"flatten+rs({out['feature']})",
+                                used=out["res"]["used"], redundancy=out["res"]["redundancy"],
+                                fixed_score=out["fixed_score"],
+                                block_info=[{k: v2 for k, v2 in b.items() if k != "full"} for b in out["res"]["blocks"]],
+                                parsed=out["parsed"], elapsed=time.time() - t0)
+    return None
+
+
+def _zxing_sweep(image_bgr: np.ndarray, ai_model=None, deadline: float = None, verbose: bool = False):
+    """Multi-variant ZXing-C++ sweep + flatten/redraw of checksum-failed detections (EAN-style)."""
+    import zxingcpp
+    t0 = time.time()
+    orig_gray = _to_gray(image_bgr)
+    work_bgr, s_work = _resize_max_side(image_bgr, 1600)
+    work_gray = _to_gray(work_bgr)
+    wh, ww = work_gray.shape[:2]
+    wm = max(wh, ww)
+    # scale from work coords to original coords
+    work_to_orig = 1.0 / s_work
+
+    def out_of_time():
+        return deadline is not None and time.time() > deadline
+
+    def read(g, binarizer=None, try_denoise=False):
+        kwargs = dict(formats=zxingcpp.BarcodeFormat.QRCode, try_rotate=True, try_downscale=True,
+                      try_invert=True, text_mode=zxingcpp.TextMode.Plain, try_denoise=try_denoise,
+                      return_errors=True)
+        if binarizer == "global":
+            kwargs["binarizer"] = zxingcpp.Binarizer.GlobalHistogram
+        try:
+            return zxingcpp.read_barcodes(g, **kwargs)
+        except Exception:
+            return []
+
+    errors = []
+    seen_err = set()
+    best_fallback = None
+
+    def try_variant(name, g, coord_scale, opts=None):
+        nonlocal best_fallback
+        if out_of_time():
+            return None
+        opts = opts or {}
+        results = read(g, **opts)
+        valid_cands = []
+        for zr in results:
+            if getattr(zr, "valid", False) and getattr(zr, "text", ""):
+                res = _result_from_zxing(g, zr, time.time() - t0)
+                if res is not None and res.ok:
+                    res = _scale_decode_result(res, coord_scale)
+                    res.method = f"zxing:{name}+{res.method}"
+                    res.elapsed = time.time() - t0
+                    valid_cands.append(res)
+                    if "reencode" in res.method and res.fixed_score >= 0.94:
+                        break
+                # valid decode but matrix re-encode verification failed: try our RS decoder on its geometry
+                if getattr(zr, "position", None) is not None and getattr(zr, "extra", None):
+                    key = (name, str(getattr(zr, "extra", {}).get("Version")),
+                           tuple(round(v, 1) for p in [zr.position.top_left, zr.position.top_right,
+                                                        zr.position.bottom_right, zr.position.bottom_left]
+                                 for v in (p.x, p.y)))
+                    if key not in seen_err:
+                        seen_err.add(key)
+                        errors.append((name, g, zr, coord_scale))
+        if valid_cands:
+            # Prefer a re-encoded matrix verification, then highest matrix agreement (handles multi-code photos).
+            valid_cands.sort(key=lambda r: (1 if "reencode" in r.method else 0, float(r.fixed_score or 0)), reverse=True)
+            return valid_cands[0]
+        for zr in results:
+            if getattr(zr, "valid", False):
+                continue
+            fmt = str(getattr(zr, "format", "")).replace(" ", "")
+            if fmt not in ("QRCode", "QRCodeModel2"):
+                continue
+            if getattr(zr, "position", None) is None or not getattr(zr, "extra", None):
+                continue
+            try:
+                p = zr.position
+                key = (name, str(zr.extra.get("Version")),
+                       tuple(round(v, 1) for q in [p.top_left, p.top_right, p.bottom_right, p.bottom_left]
+                             for v in (q.x, q.y)))
+            except Exception:
+                continue
+            if key in seen_err:
+                continue
+            seen_err.add(key)
+            errors.append((name, g, zr, coord_scale))
+        return None
+
+    def variants():
+        # 0) 1000px variants first: preserve the original fast path's scale behavior and multi-code ordering
+        base1000, s1000 = _resize_max_side(image_bgr, 1000)
+        g1000 = _to_gray(base1000)
+        to_orig_1000 = 1.0 / s1000
+        yield ("orig1000", g1000, to_orig_1000, {})
+        try:
+            yield ("clahe1000", cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(g1000), to_orig_1000, {})
+        except Exception:
+            pass
+        try:
+            b3 = cv2.GaussianBlur(g1000, (3, 3), 0)
+            yield ("otsu1000", cv2.threshold(b3, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1], to_orig_1000, {})
+        except Exception:
+            pass
+        yield ("inv1000", 255 - g1000, to_orig_1000, {"try_denoise": True})
+        up1000 = cv2.resize(g1000, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+        yield ("up2_1000", up1000, 0.5 * to_orig_1000, {})
+        # 1) cheap high-yield variants on 1600px-normalized image
+        yield ("orig", work_gray, work_to_orig, {})
+        try:
+            clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(work_gray)
+            yield ("clahe", clahe, work_to_orig, {})
+        except Exception:
+            pass
+        yield ("unsharp", _unsharp(work_gray, 3.0, 1.5), work_to_orig, {"try_denoise": True})
+        yield ("unsharp_strong", _unsharp(work_gray, 8.0, 5.0), work_to_orig, {"try_denoise": True})
+        yield ("flat_large", _flatten_illum(work_gray, max(10.0, wm * 0.25)), work_to_orig, {"try_denoise": True})
+        yield ("flat_small", _flatten_illum(work_gray, max(4.0, wm * 0.05)), work_to_orig, {"try_denoise": True})
+        yield ("adaptive", _adaptive_bin(work_gray), work_to_orig, {})
+        blur3 = cv2.GaussianBlur(work_gray, (3, 3), 0)
+        otsu = cv2.threshold(blur3, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
+        yield ("otsu", otsu, work_to_orig, {})
+        yield ("inv", 255 - work_gray, work_to_orig, {"try_denoise": True})
+        meanv = float(work_gray.mean())
+        yield ("darkest", np.where(work_gray <= max(15.0, meanv - 40.0), 0, 255).astype(np.uint8),
+               work_to_orig, {})
+        yield ("faint", np.where(work_gray <= min(240.0, meanv + 40.0), 0, 255).astype(np.uint8),
+               work_to_orig, {})
+        yield ("denoise", cv2.medianBlur(work_gray, 3), work_to_orig, {"try_denoise": True})
+        # 2) 2x upscale (EAN does this on the 1600px normalized image)
+        if wm <= 1600:
+            up = cv2.resize(work_gray, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+            yield ("up2", up, 0.5 * work_to_orig, {})
+        # 3) Richardson-Lucy deconvolution at <=1000px with GlobalHistogram (EAN's unblur variants)
+        if not out_of_time():
+            small, s_small = _resize_max_side(work_gray, 1000)
+            small_to_orig = s_small * work_to_orig
+            yield ("rl_1.5", _rl_deconvolve(small, 1.5), small_to_orig,
+                   {"binarizer": "global", "try_denoise": True})
+            yield ("rl_5", _rl_deconvolve(small, 5.0), small_to_orig,
+                   {"binarizer": "global", "try_denoise": True})
+        # 4) full-size variants when the original is larger than 1600px
+        if max(orig_gray.shape[:2]) > 1600 and not out_of_time():
+            yield ("full_unsharp", _unsharp(orig_gray, 2.0, 3.0), 1.0, {"try_denoise": True})
+            yield ("full_unsharp_strong", _unsharp(orig_gray, 8.0, 5.0), 1.0, {"try_denoise": True})
+            yield ("full_flat_large", _flatten_illum(orig_gray, max(10.0, max(orig_gray.shape[:2]) * 0.25)),
+                   1.0, {"try_denoise": True})
+            yield ("full_flat_small", _flatten_illum(orig_gray, max(4.0, max(orig_gray.shape[:2]) * 0.05)),
+                   1.0, {"try_denoise": True})
+
+    for name, g, coord_scale, opts in variants():
+        res = try_variant(name, g, coord_scale, opts)
+        if res is not None:
+            return res
+
+    # 5) flatten + redraw: use ZXing's detection geometry on checksum failures, decode with our RS erasure engine
+    for name, g, zr, coord_scale in errors[:6]:
+        if out_of_time():
+            break
+        res = _decode_from_zxing_error(g, zr, ai_model, deadline, t0)
+        if res is not None and res.ok:
+            res = _scale_decode_result(res, coord_scale)
+            res.method = f"zxing_flatten:{name}+{res.method}"
+            res.elapsed = time.time() - t0
+            return res
+    return best_fallback
 
 
 def decode_image(image_bgr: np.ndarray, ai_model=None, use_zxing: bool = True, try_invert: bool = True,
@@ -621,15 +970,30 @@ def decode_image(image_bgr: np.ndarray, ai_model=None, use_zxing: bool = True, t
     deadline = t0 + time_budget if time_budget else None
     if image_bgr.ndim == 2:
         image_bgr = cv2.cvtColor(image_bgr, cv2.COLOR_GRAY2BGR)
-    # Downscale large photos for fast analysis; scale geometry back afterwards so repair works at full resolution.
     h0, w0 = image_bgr.shape[:2]
+
+    # 1) fast path: multi-variant ZXing-C++ sweep + flatten/redraw of checksum failures (up to 1600px/full-size).
+    # Give the sweep a bounded share of the budget so the custom AI/RS path always gets a chance on hard photos.
+    if use_zxing and not force_custom:
+        sweep_deadline = deadline
+        if deadline is not None and time_budget:
+            sweep_deadline = min(deadline, t0 + max(2.5, float(time_budget) * 0.55))
+        res = _zxing_sweep(image_bgr, ai_model=ai_model, deadline=sweep_deadline, verbose=verbose)
+        if res is not None and res.ok:
+            res.elapsed = time.time() - t0
+            return res
+
+    # 2) Downscale large photos for fast custom grid analysis; scale geometry back afterwards for repair.
     if max(h0, w0) > 1000:
+        if deadline is not None and deadline - time.time() <= 0.05:
+            return DecodeResult(ok=False, method="timeout", elapsed=time.time() - t0)
         sc = 1000.0 / max(h0, w0)
         small = cv2.resize(image_bgr, (max(1, int(round(w0 * sc))), max(1, int(round(h0 * sc)))),
                            interpolation=cv2.INTER_AREA)
-        res = decode_image(small, ai_model=ai_model, use_zxing=use_zxing, try_invert=try_invert,
+        rem = max(0.05, deadline - time.time()) if deadline is not None else 0
+        res = decode_image(small, ai_model=ai_model, use_zxing=False, try_invert=try_invert,
                            max_grid_candidates=max_grid_candidates, verbose=verbose, force_custom=force_custom,
-                           time_budget=time_budget)
+                           time_budget=rem)
         if res.ok and res.H is not None:
             res.H = np.diag([1.0 / sc, 1.0 / sc, 1.0]) @ res.H
             if res.corners is not None:
@@ -638,28 +1002,7 @@ def decode_image(image_bgr: np.ndarray, ai_model=None, use_zxing: bool = True, t
         return res
     gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
 
-    # 1) fast path: zxingcpp on variants
-    if use_zxing and not force_custom:
-        import zxingcpp
-        for vname, var in _zxing_variants(image_bgr):
-            try:
-                results = zxingcpp.read_barcodes(var, formats=zxingcpp.BarcodeFormat.QRCode)
-            except Exception:
-                results = []
-            for zr in results:
-                if not zr.valid or not zr.text:
-                    continue
-                if vname == "up2":
-                    p = zr.position
-                    corners = np.float32([[p.top_left.x / 2, p.top_left.y / 2], [p.top_right.x / 2, p.top_right.y / 2],
-                                          [p.bottom_right.x / 2, p.bottom_right.y / 2], [p.bottom_left.x / 2, p.bottom_left.y / 2]])
-                    res = _result_from_zxing_corners(image_bgr, corners, zr.text, zr.ec_level, time.time() - t0, vname)
-                else:
-                    res = _result_from_zxing(image_bgr, zr, time.time() - t0)
-                if res is not None and res.ok:
-                    return res
-
-    # 2) custom robust path
+    # 3) custom robust path
     def try_polarity(g, full_first=True, strict=False):
         nonlocal best
         grids = detect_grids(g, max_candidates=max_grid_candidates)

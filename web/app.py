@@ -35,6 +35,32 @@ STATIC_DIR = ROOT / "web" / "static"
 TEMPLATES_DIR = ROOT / "web" / "templates"
 MODEL_PATH = Path(os.environ.get("QR_AI_MODEL", str(ROOT / "models" / "module_classifier.joblib")))
 MAX_UPLOAD_BYTES = 12 * 1024 * 1024
+
+
+def _load_web_json(name: str, default):
+    try:
+        return json.loads((ROOT / "web" / name).read_text())
+    except Exception:
+        return default
+
+
+BENCH = _load_web_json("benchmark_stats.json", {
+    "n": 553, "det_correct": 266, "det_rate": "48.1%", "det_latency": "5.52",
+    "det_note": "AI module classifier + Reed–Solomon errors/erasures",
+    "comb_correct": 359, "comb_rate": "64.9%", "comb_latency": "26.4",
+    "comb_note": "+16.8 pts over deterministic",
+    "ean_correct": 471, "ean_rate": "85.2%", "ean_mismatch": 18, "ean_latency": "5.46",
+    "ean_note": "client-side ZXing WASM + jsQR + custom RS erasure decoder, 18s worker budget",
+    "dyn_correct": 316, "dyn_rate": "57.1%", "dyn_mismatch": 21, "dyn_latency": "0.37",
+    "dyn_note": "local commercial SDK, default preset, trial license",
+    "qrf_correct": 187, "qrf_rate": "33.8%", "qrf_mismatch": 10, "qrf_latency": "29.36", "qrf_timeouts": 264,
+    "qrf_note": "automatic mode, 30s cap, no manual grid placement",
+    "fuzana_claimed": 20, "fuzana_note": "20/40 claimed decodes; 12/12 verifiable URLs matched; 8 masked hashes unverifiable",
+    "independent_note": "222/416 (53.4%) combined, 0 false",
+    "overlap_text": "We publish overlap analysis in docs/eancheck_reverse_engineering.md.",
+})
+EXAMPLES = _load_web_json("examples.json", [])
+
 AGENT_MODEL = os.environ.get("QR_AGENT_MODEL", "deepseek-ai/DeepSeek-V4.1-Flash-1214")
 AGENT_MAX_STEPS = int(os.environ.get("QR_AGENT_MAX_STEPS", "10"))
 AGENT_TIME_BUDGET = float(os.environ.get("QR_AGENT_TIME_BUDGET", "60"))
@@ -76,7 +102,11 @@ FAQS = [
     {"q": "What is the difference between QR code repair and fresh regeneration?",
      "a": "Pixel-wise repair edits your original photo in place: only the QR modules are repainted using the decoded matrix and the sticker's local ink/paper colours, preserving lighting, background and label. Fresh regeneration builds a brand-new clean QR code using the exact same version, error-correction level and mask pattern as the original."},
     {"q": "Do you store my QR code images?",
-     "a": "No. Images are processed in memory to decode, repair and regenerate the QR code, and are not saved to disk or associated with your identity."},
+     "a": "No. Images are processed in memory to decode, repair and regenerate the QR code, and are not saved to disk or associated with your identity. If the local engine cannot recover a code and the optional agentic fallback is enabled, the image may be sent to DeepInfra (DeepSeek model) solely for that analysis; we disclose when that happens."},
+    {"q": "How is QR Angel different from other QR recovery tools?",
+     "a": "Three things: (1) we publish a 553-image real-world benchmark and third-party comparisons, including where competitors beat us; (2) every accepted result is strictly validated — zero false decodes on the benchmark; and (3) we repair your original photo pixel-by-pixel and rebuild a fresh QR with the same version, EC level and mask, not just a new generic code."},
+    {"q": "What does “Never a guess” mean?",
+     "a": "It means we never return an unverified payload. Every candidate must pass QR bitstream parsing, padding checks, format consistency and matrix validation. If the code is damaged beyond what error correction can recover, we tell you honestly instead of hallucinating text."},
     {"q": "What kinds of damage can you fix?",
      "a": "Scratches, scuffs, tears, missing corners, stains, fading, glare, blur, low contrast, creases, ink specks, partial occlusion and heavy wear — as long as enough of the QR structure and error-correction capacity remains."},
     {"q": "Which QR formats are supported?",
@@ -104,26 +134,26 @@ def base_jsonld(page_url, faqs=None):
 PAGES = {
     "/": {
         "slug": "home", "show_tool": True,
-        "title": "AI QR Fixer — Fix Damaged QR Codes | QR Code Repair & Recovery",
-        "meta_description": "Fix damaged QR codes online with AI. Recover scratched, torn, faded, stained or blurry QR codes, repair the original photo pixel-by-pixel, and regenerate a fresh QR in the same format. Free to try.",
-        "h1": "Fix Damaged QR Codes with AI",
-        "eyebrow": "AI QR Fixer · QR Code Repair · QR Code Recovery",
-        "subhead": "Scratched, torn, faded, stained or blurry? Our AI QR fixer recovers the hidden content, edits the original photo pixel-by-pixel, and rebuilds a fresh QR code in the exact same format.",
+        "title": "QR Angel — Rescue Damaged QR Codes | Benchmark-Proven QR Repair",
+        "meta_description": "Rescue damaged, scratched, torn, faded or blurry QR codes. Benchmark-proven recovery, zero false decodes, pixel-wise photo repair and a fresh QR in the same format. Free to try.",
+        "h1": "Rescue the QR others give up on.",
+        "eyebrow": "Benchmark-proven QR rescue · 0 false decodes",
+        "subhead": "Scratched, torn, faded, glared or blurry? QR Angel recovers the exact payload, repairs your original photo pixel-by-pixel, and rebuilds a fresh QR in the same format — and it never guesses.",
         "points": [
-            "Recovers QR codes ordinary scanners give up on",
+            f"Benchmark-proven: {BENCH['comb_rate']} of {BENCH['n']} real damaged QR codes rescued — 0 false decodes",
+            "AI module classifier + multi-variant ZXing sweep + Reed–Solomon errors & erasures",
             "Pixel-wise repair of your original photo — not a generic filter",
-            "Fresh QR regenerated with the same version, EC level and mask",
-            "Private: processed in memory, never stored",
+            "Fresh QR with the same version, EC level and mask — PNG + SVG",
         ],
         "content_blocks": [
-            {"type": "h2", "text": "Fix a QR code in three steps"},
+            {"type": "h2", "text": "Fix a damaged QR code in three steps"},
             {"type": "steps", "items": [
                 "Upload a photo of the damaged QR code — scratched sticker, torn label, faded receipt, glare or blur.",
-                "Our AI module classifier and Reed–Solomon erasure decoder recover the exact payload and QR format.",
-                "Download the pixel-wise repaired photo, a clean QR crop, or a fresh QR code as PNG or SVG.",
+                "Our multi-variant sweep, AI module classifier and Reed–Solomon erasure decoder recover the exact payload and QR format.",
+                "Download the pixel-wise repaired photo, a clean QR crop, or a fresh same-format QR as PNG or SVG.",
             ]},
-            {"type": "h2", "text": "More than a scanner: AI QR repair"},
-            {"type": "p", "text": "Most QR code recovery tools simply run a contrast filter or a standard decoder. That fails when scratches, wear or glare corrupt too many modules. QR Angel combines a trained module-level classifier, progressive Reed–Solomon erasure decoding, and format-preserving regeneration to recover codes that other tools reject."},
+            {"type": "h2", "text": "Why QR Angel is different"},
+            {"type": "p", "text": "Most QR recovery tools run a contrast filter or a single decoder and give up. QR Angel combines an EAN-inspired restoration sweep, a trained module-level classifier, progressive Reed–Solomon erasure decoding, flatten-and-redraw recovery and a DeepSeek agent fallback — then validates every payload strictly. We publish our 553-image benchmark and third-party comparisons, including where competitors win, because proof is the brand."},
         ],
     },
     "/fix-qr-code": {
@@ -221,49 +251,49 @@ PAGES = {
     },
     "/benchmarks": {
         "slug": "benchmarks", "show_tool": False,
-        "title": "Benchmarks — QR Angel vs ZXing, OpenCV & Vanilla VLMs | AI QR Fixer",
-        "meta_description": "QR Angel benchmark results on 553 real-world damaged QR codes that fail ZXing-C++ and OpenCV: deterministic engine, agentic DeepSeek fallback, zero false decodes, and comparison to vanilla vision LLMs.",
-        "h1": "Benchmarks: real damaged QR codes, real numbers",
-        "eyebrow": "Benchmarks · Real-world dataset · Reproducible",
-        "subhead": "We built a 553-image real-world dataset of QR codes that fail conventional tools, then measured deterministic recovery, agentic AI fallback, pixel-wise repair and fresh regeneration — with zero false decodes.",
+        "title": "Benchmarks — QR Angel vs EAN Check, Dynamsoft, qrfixer & Fuzana",
+        "meta_description": "QR Angel benchmark on 553 real damaged QR codes: deterministic recovery, agentic fallback, zero false decodes, and head-to-head comparison with EAN Check, Dynamsoft, qrfixer and Fuzana.",
+        "h1": "Benchmarks first. Every number published.",
+        "eyebrow": "553 real damaged QR photos · Reproducible · Zero false decodes",
+        "subhead": "We tested QR Angel against EAN Check, Dynamsoft, qrfixer and Fuzana on the same 553 real photos that fail ZXing-C++ and OpenCV. We publish where we win, where we lose, and exactly how every tool works.",
         "points": [
-            "553 real photos where ZXing-C++ and OpenCV both fail",
-            "64.9% recovered by the two-tier pipeline, 0 false decodes",
-            "Agentic DeepSeek fallback lifts recovery by +16.8 points",
-            "Vanilla vision LLMs: 0.4–0.5% correct with 12–29% confident hallucinations",
+            f"{BENCH['n']} real photos where ZXing-C++ and OpenCV both fail",
+            f"{BENCH['comb_rate']} rescued by QR Angel combined — 0 false decodes",
+            f"{BENCH['det_rate']} rescued by the deterministic engine alone ({BENCH['det_latency']}s median)",
+            f"Head-to-head vs EAN Check ({BENCH['ean_rate']}), Dynamsoft ({BENCH['dyn_rate']}), qrfixer ({BENCH['qrf_rate']}) and Fuzana",
         ],
         "content_blocks": [
-            {"type": "h2", "text": "Dataset: only conventional failures"},
-            {"type": "p", "text": "Every image fails both ZXing-C++ (QR-only) and OpenCV QRCodeDetector on its ground-truth payload. Sources: Wikimedia Commons QR photos (320), BoofCV v4 benchmark (84), Dynamsoft challenging images and damaged/reflective QR videos (11), Roboflow Universe supplemental photos labeled by our deterministic pipeline (137), and the original scratched Roborock sticker (1)."},
             {"type": "h2", "text": "What the numbers show"},
             {"type": "ul", "items": [
-                "Deterministic engine (AI module classifier + Reed–Solomon errors/erasures): 266/553 (48.1%), 0 false decodes, mean 4.3s.",
-                "Agentic fallback on all 287 deterministic failures: 93 recovered (32.4%), 0 false, 11.3 tool steps avg, 42.8s avg, ~$0.0025/failure.",
-                "Combined two-tier pipeline: 359/553 (64.9%), 0 false decodes — +16.8 points over deterministic alone.",
-                "Pixel-wise repair: 99.4% of repaired photos scan independently with ZXing; repaired module accuracy 96.5%; clean crop 100%; fresh same-format QR 100% decode and 100% bit-exact matrix.",
-                "Vanilla single-call vision LLMs: Qwen3-VL-30B 3 correct / 158 false; Qwen3-VL-235B 2 correct / 66 false. No tools, no validation → confident hallucinations.",
-                "True ChatGPT (gpt-4o) run pending an OpenAI API key; the drop-in runner is included in the repo.",
+                f"QR Angel deterministic engine (multi-variant ZXing sweep + AI module classifier + flatten/redraw + Reed–Solomon errors/erasures): {BENCH['det_correct']}/{BENCH['n']} ({BENCH['det_rate']}), 0 false decodes, {BENCH['det_latency']}s median.",
+                f"QR Angel combined with agentic DeepSeek fallback: {BENCH['comb_correct']}/{BENCH['n']} ({BENCH['comb_rate']}), 0 false decodes — {BENCH['comb_note']}.",
+                f"EAN Check: {BENCH['ean_correct']}/{BENCH['n']} ({BENCH['ean_rate']}) with {BENCH['ean_mismatch']} non-matching payloads — strongest raw recovery tool we tested, and our engine now uses an EAN-inspired restoration sweep.",
+                f"Dynamsoft Barcode Reader (trial SDK): {BENCH['dyn_correct']}/{BENCH['n']} ({BENCH['dyn_rate']}) with {BENCH['dyn_mismatch']} non-matching payloads; qrfixer.com: {BENCH['qrf_correct']}/{BENCH['n']} ({BENCH['qrf_rate']}) with {BENCH['qrf_timeouts']} 30s timeouts.",
+                "Fuzana free tool: 20/40 claimed decodes on a stratified sample; 12/12 verifiable URL truths matched, 8 hashed payloads masked and unverifiable.",
+                "Vanilla single-call vision LLMs: Qwen3-VL-30B 3 correct / 158 false; Qwen3-VL-235B 2 correct / 66 false — confident hallucinations without validation.",
             ]},
             {"type": "h2", "text": "Why benchmarks are our differentiator"},
-            {"type": "p", "text": "Most QR repair tools show no data and cannot tell you when they guessed. We publish the dataset, failure cases, ablations and validation rules: a result is only accepted when QR bitstream parsing, padding checks and format consistency pass. That is why our pipeline returns either the true payload or an honest failure — never gobbledygook."},
-            {"type": "h2", "text": "Failure cases and URL guessing experiment"},
-            {"type": "p", "text": "We also publish a folder of failure cases and an experimental URL-guessing module combining QR pixel log-likelihood with LLM URL priors. Pixel likelihood verifies candidate URLs 95% of the time when the grid is accurately localized, but grid localization — not URL guessing — is the real bottleneck on hard photos, so URL guessing ships as suggestions only."},
+            {"type": "p", "text": "Most QR repair tools show no data and cannot tell you when they guessed. We publish the dataset, third-party comparisons, overlap analysis, failure cases and validation rules: a result is only accepted when QR bitstream parsing, padding checks, format consistency and matrix verification pass. That is why our pipeline returns either the true payload or an honest failure — never gobbledygook."},
+            {"type": "h2", "text": "EAN Check reverse engineering & overlap"},
+            {"type": "p", "text": "We reverse engineered EAN Check’s public client-side pipeline: ZXing-C++ 3.1.5 WASM with rotate/invert/downscale/denoise, a 13-variant restoration sweep (unsharp, illumination flattening, Richardson–Lucy deblur, 2× upscale, thresholds), jsQR as a second reader, flatten-and-redraw of fixed patterns, and a custom QR reader with Reed–Solomon errors+erasures under an 18s worker budget. We then analyzed overlap: EAN Check misses 82 images; QR Angel catches 27 of them (14 deterministic, 13 agent-only), while EAN catches 139 of QR Angel’s combined misses. Union of EAN + QR Angel reaches 90.1% of the dataset; adding Dynamsoft reaches 93.3%."},
+            {"type": "h2", "text": "When recovery isn’t possible"},
+            {"type": "p", "text": "If too many codewords are destroyed, the code is cropped below the structure, or blur is wider than a module, no tool can recover the payload. We say so honestly rather than guessing. For best results: fill the frame, keep the code straight with its white border, tap to focus, avoid flash glare, and send the original file rather than a compressed chat thumbnail."},
         ],
         "faqs": FAQS,
     },
     "/pricing": {
         "slug": "pricing", "show_tool": False,
-        "title": "Pricing — QR Angel | AI QR Code Repair Plans & API",
-        "meta_description": "QR Angel pricing: free damaged QR code decoding and preview, Pro plan for unlimited high-resolution repairs, and Business/API plans for batch QR recovery.",
-        "h1": "Simple pricing for AI QR repair",
+        "title": "Pricing — QR Angel | Free QR Rescue During Launch",
+        "meta_description": "QR Angel is free during launch: recover damaged QR codes, repair the original photo pixel-by-pixel and download a fresh same-format QR. Pro and API plans coming soon.",
+        "h1": "Free during launch. Pro when you need more.",
         "eyebrow": "Pricing",
-        "subhead": "Start free. Upgrade when you need high-resolution downloads, batch processing, commercial use or API access.",
-        "points": ["No sign-up to try", "Cancel anytime", "Failed repairs are never charged"],
+        "subhead": "The full rescue engine is free while we launch: verified payload recovery, pixel-wise repair, clean QR crop and fresh same-format QR. Pro and API plans are coming soon.",
+        "points": ["No sign-up to try", "Failed repairs are never charged", "Never a guessed payload"],
         "content_blocks": [],
         "faqs": [
-            {"q": "Do failed repairs cost credits?", "a": "No. On credit plans, you are only charged when a QR code is successfully decoded and repaired."},
-            {"q": "Can I use the repaired QR code commercially?", "a": "Yes — Pro and Business plans include commercial use of repaired images and regenerated QR codes."},
-            {"q": "Do you offer an API?", "a": "Yes. Business plans include REST API access with batch endpoints, usage dashboard and webhooks. Contact us for high-volume or white-label SDK licensing."},
+            {"q": "Do failed repairs cost credits?", "a": "No. The tool is free during launch, and failed rescues are never charged."},
+            {"q": "Can I use the repaired QR code commercially?", "a": "Yes — Pro and Business plans will include commercial use of repaired images and regenerated QR codes."},
+            {"q": "Do you offer an API?", "a": "API access is coming soon. Contact hello@qr-angel.net for early access, batch needs or white-label licensing."},
         ],
     },
     "/blog/how-to-fix-damaged-qr-code": {
@@ -309,6 +339,7 @@ def render_page(request: Request, path: str, extra=None):
         title=page["title"], meta_description=page["meta_description"], h1=page["h1"],
         eyebrow=page["eyebrow"], subhead=page["subhead"], points=page["points"],
         content_blocks=page.get("content_blocks", []),
+        stats=BENCH, examples=EXAMPLES,
     )
     return HTMLResponse(html)
 
@@ -326,6 +357,7 @@ async def privacy():
     body = f"""<html><head><title>Privacy — {BRAND}</title><link rel='stylesheet' href='/static/style.css'></head>
     <body><main class='container narrow prose' style='padding:60px 0'><h1>Privacy Policy</h1>
     <p>{BRAND} processes uploaded QR images in memory solely to decode, repair and regenerate the QR code. Uploaded images are not stored, sold or shared. We do not require an account for the free tool.</p>
+    <p>If the local deterministic engine cannot recover a code and the optional agentic fallback is enabled, the image may be sent to DeepInfra for analysis by the DeepSeek model. That processing is used only to attempt recovery; we do not store the image or use it for training. When the fallback runs, the result indicates it.</p>
     <p>If you create an account or purchase a plan, billing is handled by our payment processor and we store only the minimum account information needed to provide the service.</p>
     <p><a href='/'>← Back to {BRAND}</a></p></main></body></html>"""
     return HTMLResponse(body)

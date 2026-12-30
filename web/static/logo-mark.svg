@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="QR Angel mark">
+  <defs>
+    <linearGradient id="qra-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5b7cfa"/>
+      <stop offset="1" stop-color="#7c5cff"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="32" cy="14" rx="19" ry="5.2" fill="none" stroke="#2dd4bf" stroke-width="3" opacity=".95"/>
+  <rect x="8" y="13" width="48" height="48" rx="14" fill="url(#qra-bg)"/>
+  <g fill="#fff">
+    <rect x="15" y="20" width="8" height="8" rx="1.6"/>
+    <rect x="26" y="20" width="8" height="8" rx="1.6"/>
+    <rect x="15" y="31" width="8" height="8" rx="1.6"/>
+    <rect x="37" y="20" width="5" height="5" rx="1.2"/>
+    <rect x="26" y="31" width="5" height="5" rx="1.2"/>
+    <rect x="15" y="42" width="5" height="5" rx="1.2"/>
+    <rect x="26" y="42" width="8" height="8" rx="1.6"/>
+  </g>
+  <rect x="38" y="37" width="12" height="12" rx="3" fill="#2dd4bf"/>
+  <rect x="42" y="41" width="4" height="4" rx="1" fill="#0b1020"/>
+</svg>
