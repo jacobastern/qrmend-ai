@@ -1,4 +1,4 @@
-"""FastAPI web app + JSON API for QRmend AI (qrfix)."""
+"""FastAPI web app + JSON API for QR Angel (qrfix)."""
 from __future__ import annotations
 
 import os as _os
@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from qrfix import decode_image  # noqa: E402
 from qrfix.repair import repair_image, make_clean_crop, fresh_qr_image, fresh_qr_svg  # noqa: E402
 
-BRAND = os.environ.get("QR_BRAND", "QRmend AI")
+BRAND = os.environ.get("QR_BRAND", "QR Angel")
 SITE_URL = os.environ.get("SITE_URL", "http://localhost:8000")
 STATIC_DIR = ROOT / "web" / "static"
 TEMPLATES_DIR = ROOT / "web" / "templates"
@@ -123,12 +123,12 @@ PAGES = {
                 "Download the pixel-wise repaired photo, a clean QR crop, or a fresh QR code as PNG or SVG.",
             ]},
             {"type": "h2", "text": "More than a scanner: AI QR repair"},
-            {"type": "p", "text": "Most QR code recovery tools simply run a contrast filter or a standard decoder. That fails when scratches, wear or glare corrupt too many modules. QRmend AI combines a trained module-level classifier, progressive Reed–Solomon erasure decoding, and format-preserving regeneration to recover codes that other tools reject."},
+            {"type": "p", "text": "Most QR code recovery tools simply run a contrast filter or a standard decoder. That fails when scratches, wear or glare corrupt too many modules. QR Angel combines a trained module-level classifier, progressive Reed–Solomon erasure decoding, and format-preserving regeneration to recover codes that other tools reject."},
         ],
     },
     "/fix-qr-code": {
         "slug": "fix-qr-code", "show_tool": True,
-        "title": "Fix QR Code Online — Free AI QR Code Repair Tool | QRmend AI",
+        "title": "Fix QR Code Online — Free AI QR Code Repair Tool | QR Angel",
         "meta_description": "Fix a QR code online free. Upload a damaged, scratched, torn, blurry or faded QR code and recover the link, repair the image, and download a clean replacement QR in seconds.",
         "h1": "Fix a QR Code Online",
         "eyebrow": "Fix QR Code · Free Tool",
@@ -153,7 +153,7 @@ PAGES = {
     },
     "/qr-code-repair": {
         "slug": "qr-code-repair", "show_tool": True,
-        "title": "QR Code Repair — Repair Damaged QR Codes Online | QRmend AI",
+        "title": "QR Code Repair — Repair Damaged QR Codes Online | QR Angel",
         "meta_description": "QR code repair powered by AI. Repair scratched, torn, stained, faded or blurry QR codes, edit the original image pixel-wise, and regenerate a scannable QR code in the same format.",
         "h1": "QR Code Repair",
         "eyebrow": "QR Code Repair · Pixel-Wise Touch-Up",
@@ -161,7 +161,7 @@ PAGES = {
         "points": ["Pixel-wise repair, not a contrast filter", "Preserves lighting, paper and background", "Exports repaired photo + clean QR + SVG"],
         "content_blocks": [
             {"type": "h2", "text": "What QR code repair actually means"},
-            {"type": "p", "text": "There are two ways to repair a QR code. The first is to recover the payload and generate a brand-new code. The second — what we call pixel-wise repair — is to edit the original photo so every module matches the recovered matrix while preserving the real-world lighting, paper tint and surrounding label. QRmend AI does both."},
+            {"type": "p", "text": "There are two ways to repair a QR code. The first is to recover the payload and generate a brand-new code. The second — what we call pixel-wise repair — is to edit the original photo so every module matches the recovered matrix while preserving the real-world lighting, paper tint and surrounding label. QR Angel does both."},
             {"type": "h2", "text": "Repair scratches, tears and wear"},
             {"type": "ul", "items": [
                 "Scratched or scuffed QR stickers: light and dark scratch lines are repaired module by module.",
@@ -176,7 +176,7 @@ PAGES = {
     },
     "/qr-code-recovery": {
         "slug": "qr-code-recovery", "show_tool": True,
-        "title": "QR Code Recovery — Recover Data from Damaged QR Codes | QRmend AI",
+        "title": "QR Code Recovery — Recover Data from Damaged QR Codes | QR Angel",
         "meta_description": "QR code recovery for damaged, blurry, faded or partially destroyed codes. Recover the hidden link or text with AI-assisted module classification and Reed–Solomon erasure decoding.",
         "h1": "QR Code Recovery",
         "eyebrow": "QR Code Recovery · Recover Hidden Data",
@@ -199,7 +199,7 @@ PAGES = {
     },
     "/ai-qr-fixer": {
         "slug": "ai-qr-fixer", "show_tool": True,
-        "title": "AI QR Fixer — AI-Powered QR Code Repair & Recovery | QRmend AI",
+        "title": "AI QR Fixer — AI-Powered QR Code Repair & Recovery | QR Angel",
         "meta_description": "AI QR fixer that combines a trained module classifier, Reed–Solomon erasure decoding, pixel-wise image repair and format-preserving QR regeneration. Fix QR codes other tools can’t.",
         "h1": "AI QR Fixer",
         "eyebrow": "AI-Powered QR Recovery",
@@ -221,8 +221,8 @@ PAGES = {
     },
     "/benchmarks": {
         "slug": "benchmarks", "show_tool": False,
-        "title": "Benchmarks — QRmend AI vs ZXing, OpenCV & Vanilla VLMs | AI QR Fixer",
-        "meta_description": "QRmend AI benchmark results on 553 real-world damaged QR codes that fail ZXing-C++ and OpenCV: deterministic engine, agentic DeepSeek fallback, zero false decodes, and comparison to vanilla vision LLMs.",
+        "title": "Benchmarks — QR Angel vs ZXing, OpenCV & Vanilla VLMs | AI QR Fixer",
+        "meta_description": "QR Angel benchmark results on 553 real-world damaged QR codes that fail ZXing-C++ and OpenCV: deterministic engine, agentic DeepSeek fallback, zero false decodes, and comparison to vanilla vision LLMs.",
         "h1": "Benchmarks: real damaged QR codes, real numbers",
         "eyebrow": "Benchmarks · Real-world dataset · Reproducible",
         "subhead": "We built a 553-image real-world dataset of QR codes that fail conventional tools, then measured deterministic recovery, agentic AI fallback, pixel-wise repair and fresh regeneration — with zero false decodes.",
@@ -253,8 +253,8 @@ PAGES = {
     },
     "/pricing": {
         "slug": "pricing", "show_tool": False,
-        "title": "Pricing — QRmend AI | AI QR Code Repair Plans & API",
-        "meta_description": "QRmend AI pricing: free damaged QR code decoding and preview, Pro plan for unlimited high-resolution repairs, and Business/API plans for batch QR recovery.",
+        "title": "Pricing — QR Angel | AI QR Code Repair Plans & API",
+        "meta_description": "QR Angel pricing: free damaged QR code decoding and preview, Pro plan for unlimited high-resolution repairs, and Business/API plans for batch QR recovery.",
         "h1": "Simple pricing for AI QR repair",
         "eyebrow": "Pricing",
         "subhead": "Start free. Upgrade when you need high-resolution downloads, batch processing, commercial use or API access.",
@@ -268,7 +268,7 @@ PAGES = {
     },
     "/blog/how-to-fix-damaged-qr-code": {
         "slug": "guide", "show_tool": True,
-        "title": "How to Fix a Damaged QR Code (2026 Guide) | QRmend AI",
+        "title": "How to Fix a Damaged QR Code (2026 Guide) | QR Angel",
         "meta_description": "A practical 2026 guide to fixing damaged QR codes: why scanners fail, what error correction can and can’t do, and the best ways to repair or recover scratched, torn, faded and blurry QR codes.",
         "h1": "How to Fix a Damaged QR Code",
         "eyebrow": "Guide · Updated 2026",
