@@ -4,7 +4,7 @@
   "det_rate": "94.6%",
   "det_latency": "0.35",
   "det_mean_latency": 2.64,
-  "det_note": "ZXing sweep (legacy + EAN variants + RL) + EAN custom finder/flatten/redraw + AI classifier + RS erasures + tiny-QR fine regions; 3 non-matching multi-QR/binary-text payloads",
+  "det_note": "ZXing sweep (legacy + EAN variants + RL) + EAN custom finder/flatten/redraw + module classifier + RS erasures + tiny-QR fine regions; 3 non-matching multi-QR/binary-text payloads",
   "det_mismatch": 3,
   "comb_correct": 529,
   "comb_rate": "95.7%",

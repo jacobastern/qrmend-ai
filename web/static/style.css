@@ -344,3 +344,24 @@ h1 { font-size: clamp(38px, 5.2vw, 64px); line-height: 1.03; letter-spacing: -.0
 .bench-table td.bad { color: var(--danger); font-weight: 700; }
 .table-note { color: var(--muted); text-align: center; margin-top: 14px; font-size: 13.5px; }
 .table-note a { color: var(--accent); font-weight: 650; }
+
+/* Informational benchmark bar chart */
+.bench-chart { background: rgba(17,26,46,.78); border: 1px solid var(--border); border-radius: 18px; padding: 20px 22px 16px; margin: 0 0 26px; }
+.bench-chart-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 18px; margin-bottom: 14px; }
+.bench-chart-head h3 { margin: 0; font-size: 17px; letter-spacing: -.01em; }
+.bench-chart-head span { color: var(--muted); font-size: 12.5px; }
+.bench-chart-rows { display: grid; gap: 9px; }
+.bench-chart-row { display: grid; grid-template-columns: 190px 1fr 150px; align-items: center; gap: 12px; font-size: 13px; color: var(--muted); }
+.bench-chart-row .bench-label { color: #dce4f8; }
+.bench-chart-row.hl .bench-label { color: #fff; font-weight: 700; }
+.bench-track { height: 14px; border-radius: 7px; background: rgba(255,255,255,.07); overflow: hidden; }
+.bench-bar { height: 100%; border-radius: 7px; background: linear-gradient(90deg, #3f6bf0, #5b8cff); }
+.bench-bar.alt { background: linear-gradient(90deg, #2f9fd8, #55cdf0); }
+.bench-bar.other { background: linear-gradient(90deg, #4a5b7a, #7386a8); }
+.bench-val { text-align: right; font-variant-numeric: tabular-nums; color: #dce4f8; white-space: nowrap; }
+.bench-chart-note { margin: 12px 0 0; color: var(--muted-2); font-size: 12px; line-height: 1.5; }
+.bench-chart-note a { color: var(--primary); }
+@media (max-width: 640px) {
+  .bench-chart-row { grid-template-columns: 1fr; gap: 4px; }
+  .bench-val { text-align: left; }
+}
