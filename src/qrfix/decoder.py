@@ -11,6 +11,17 @@ import reedsolo
 from .rs import rs_decode_block, ReedSolomonError
 
 from . import qrspec
+from .ean_port import (
+    adaptive_threshold_js,
+    backproject_js,
+    gaussian_blur_js,
+    otsu_js,
+    resize_box_js,
+    threshold_js,
+    to_gray_js,
+    unsharp_js,
+    upscale2_js,
+)
 from .geometry import (
     GridCandidate,
     sample_module_means_fast,
@@ -50,7 +61,7 @@ class DecodeResult:
 # ----------------------------------------------------------------------------
 # Bitstream parsing
 # ----------------------------------------------------------------------------
-def parse_bitstream(data: bytes):
+def parse_bitstream(data: bytes, version: int = 0):
     """Parse QR data codewords into segments/text. Returns dict with valid flag."""
     bits = "".join(f"{b:08b}" for b in data)
     nbits = len(bits)
@@ -65,7 +76,8 @@ def parse_bitstream(data: bytes):
             break
         try:
             if mode == 1:  # numeric
-                cnt = int(bits[p:p + 10], 2); p += 10
+                cbits = 10 if version < 10 else 12
+                cnt = int(bits[p:p + cbits], 2); p += cbits
                 seg = []
                 while cnt >= 3:
                     seg.append(f"{int(bits[p:p + 10], 2):03d}"); p += 10; cnt -= 3
@@ -77,7 +89,8 @@ def parse_bitstream(data: bytes):
                 segments.append({"mode": "numeric", "text": s})
                 text_parts.append(s)
             elif mode == 2:  # alphanumeric
-                cnt = int(bits[p:p + 9], 2); p += 9
+                cbits = 9 if version < 10 else 11
+                cnt = int(bits[p:p + cbits], 2); p += cbits
                 seg = []
                 while cnt >= 2:
                     v = int(bits[p:p + 11], 2); p += 11
@@ -93,7 +106,8 @@ def parse_bitstream(data: bytes):
                 segments.append({"mode": "alphanumeric", "text": s})
                 text_parts.append(s)
             elif mode == 4:  # byte
-                cnt = int(bits[p:p + 8], 2); p += 8
+                cbits = 8 if version < 10 else 16
+                cnt = int(bits[p:p + cbits], 2); p += cbits
                 if p + 8 * cnt > nbits:
                     raise ValueError("byte segment overflow")
                 bs = bytes(int(bits[p + 8 * i:p + 8 * i + 8], 2) for i in range(cnt))
@@ -108,7 +122,8 @@ def parse_bitstream(data: bytes):
                 segments.append({"mode": "byte", "text": s, "bytes": bs})
                 text_parts.append(s)
             elif mode == 3:  # kanji (Shift-JIS)
-                cnt = int(bits[p:p + 8], 2); p += 8
+                cbits = 8 if version < 10 else 10
+                cnt = int(bits[p:p + cbits], 2); p += cbits
                 if p + 13 * cnt > nbits:
                     raise ValueError("kanji overflow")
                 raw_bytes = bytearray()
@@ -252,6 +267,7 @@ def decode_blocks(bits: np.ndarray, conf: np.ndarray, version: int, ec: str, mas
     all_ok = True
     data_parts = []
     infos = []
+    import math as _math
     for bi, block in enumerate(blocks_cw):
         t, d = blocks[bi]
         nec = t - d
@@ -264,28 +280,41 @@ def decode_blocks(bits: np.ndarray, conf: np.ndarray, version: int, ec: str, mas
         rel.sort()
         maxs = nec if max_erasures is None else min(nec, max_erasures)
         found = None
-        # First try zero erasures (fast)
-        try:
-            full = rs_decode_block(block, nec, None)
-            e_out = sum(1 for i in range(t) if full[i] != block[i])
-            if 2 * e_out <= nec:
-                found = (list(full[:d]), dict(s=0, e_out=e_out, used=2 * e_out, full=full))
-        except ReedSolomonError:
-            pass
-        if found is None:
-            for s in range(1, maxs + 1):
-                er = sorted(li for _, li in rel[:s])
-                try:
-                    full = rs_decode_block(block, nec, er)
-                    er_set = set(er)
-                    e_out = sum(1 for i in range(t) if i not in er_set and full[i] != block[i])
-                    used = 2 * e_out + s
-                    if used <= nec:
-                        e_in = sum(1 for i in er_set if full[i] != block[i])
-                        found = (list(full[:d]), dict(s=s, e_out=e_out, e_in=e_in, used=used, full=full))
-                        break
-                except ReedSolomonError:
-                    continue
+        best_ev = -1e9
+        # Try erasure counts in EAN-style progression (0, 2, 4, ...), pick the highest-evidence RS solution
+        sched = list(range(0, maxs + 1))
+        # include odd erasure counts only if even schedule fails to yield strong evidence
+        data_len = d
+        for s in sched:
+            if s > 0 and rel and rel[min(s - 1, len(rel) - 1)][0] > 0.95 and best_ev >= 6:
+                break
+            er = sorted(li for _, li in rel[:s]) if s > 0 else None
+            try:
+                full = rs_decode_block(block, nec, er)
+            except ReedSolomonError:
+                continue
+            er_set = set(er) if er else set()
+            e_out = sum(1 for i in range(t) if i not in er_set and full[i] != block[i])
+            used = 2 * e_out + s
+            if used > nec:
+                continue
+            # EAN evidenceBits(l, v, t, y): 8*(v - t) - log2(sum_{e=1..y} C(l-v-e+1, e) * 255^e)
+            npat = 1.0
+            comb = 1.0
+            for e in range(1, e_out + 1):
+                # C(data_len - e + 1, e) iteratively
+                if e == 1:
+                    comb = float(max(1, data_len))
+                else:
+                    comb = comb * max(1.0, data_len - e + 1) / e
+                npat += comb * (255.0 ** e)
+            ev = 8.0 * (nec - s) - _math.log2(max(1.0, npat))
+            if ev > best_ev:
+                best_ev = ev
+                e_in = sum(1 for i in er_set if full[i] != block[i]) if er_set else 0
+                found = (list(full[:d]), dict(s=s, e_out=e_out, e_in=e_in, used=used, full=full, evidence=ev))
+            if best_ev >= 40 and s >= 2:
+                break
         if found is None:
             all_ok = False
             infos.append({"ok": False, "total": t, "data": d, "ec": nec})
@@ -328,7 +357,7 @@ def decode_matrix_candidates(bits: np.ndarray, conf: np.ndarray, version: int, e
     parsed = None
     matrix = None
     if res["ok"]:
-        parsed = parse_bitstream(res["data"])
+        parsed = parse_bitstream(res["data"], version)
         if parsed and parsed.get("padding_ok") and parsed.get("valid"):
             try:
                 matrix = qrspec.matrix_from_data_bytes(res["data"], version, ec, mask)
@@ -394,9 +423,138 @@ def _make_strategy(f: np.ndarray, thr: float):
     return bits, conf / s
 
 
+def _box_sum_2d(arr: np.ndarray, r: int) -> np.ndarray:
+    h, w = arr.shape
+    n = arr.astype(np.float64)
+    ii = np.zeros((h + 1, w + 1), np.float64)
+    ii[1:, 1:] = np.cumsum(np.cumsum(n, axis=0), axis=1)
+    ys = np.arange(h); xs = np.arange(w)
+    y0 = np.maximum(0, ys - r); y1 = np.minimum(h, ys + r + 1)
+    x0 = np.maximum(0, xs - r); x1 = np.minimum(w, xs + r + 1)
+    return (ii[np.ix_(y1, x1)] - ii[np.ix_(y0, x1)] - ii[np.ix_(y1, x0)] + ii[np.ix_(y0, x0)]).astype(np.float32)
+
+
+def _ean_residual(raw: np.ndarray, N: int, r: int = 4, clamp: bool = True) -> np.ndarray:
+    """Port of EAN custom-reader `_(t,e,r,l)` local-threshold residual normalisation."""
+    n = N * N
+    flat = raw.reshape(-1).astype(np.float32)
+    srt = np.sort(flat)
+    lo = float(srt[int(0.05 * n)]); hi = float(srt[int(0.95 * n)])
+    a = max(1.0, (hi - lo) / 2.0)
+    ones = np.ones((N, N), np.float32)
+    u = _box_sum_2d(ones, r)
+    s = _box_sum_2d(raw, r)
+    hthr = (s / np.maximum(u, 1e-6)).astype(np.float32)
+    y = np.zeros_like(raw); d = np.zeros_like(raw); c = np.zeros_like(raw)
+    for _ in range(2):
+        dark = raw < hthr
+        d = np.where(dark, raw, 0.0).astype(np.float32)
+        c = dark.astype(np.float32)
+        lsum = _box_sum_2d(d, r)
+        o = _box_sum_2d(c, r)
+        e_cnt = u - o
+        with np.errstate(divide='ignore', invalid='ignore'):
+            mean_d = np.where(o > 0, lsum / np.maximum(o, 1e-6), np.nan)
+            mean_l = np.where(e_cnt > 0, (s - lsum) / np.maximum(e_cnt, 1e-6), np.nan)
+        mean_d = np.where(np.isnan(mean_d), np.minimum(lo, mean_l - 2 * a), mean_d)
+        mean_l = np.where(np.isnan(mean_l), np.maximum(hi, mean_d + 2 * a), mean_l)
+        too_close = (mean_l - mean_d) < 0.3 * a
+        mid_hi = (mean_d + mean_l) / 2 > (lo + hi) / 2
+        mean_d = np.where(too_close & mid_hi, mean_l - 1.2 * a, mean_d)
+        mean_l = np.where(too_close & (~mid_hi), mean_d + 1.2 * a, mean_l)
+        hthr = ((mean_d + mean_l) / 2).astype(np.float32)
+        y = ((mean_l - mean_d) / 2).astype(np.float32)
+    res = (hthr - raw) / np.maximum(y, 1e-3) * 1.25
+    if clamp:
+        res = np.clip(res, -1.0, 1.0)
+    return res.astype(np.float32)
+
+
+def _ean_sampling(gray: np.ndarray, H: np.ndarray, N: int):
+    """Port of EAN custom-reader `N(t,e)`: pyramid-aware, module-size aware subpixel sampling + spread."""
+    u, v = np.meshgrid(np.arange(N, dtype=np.float32) + 0.5, np.arange(N, dtype=np.float32) + 0.5)
+    # estimate module size in full-res pixels
+    try:
+        p0 = H @ np.array([0.5, 0.5, 1.0]); p1 = H @ np.array([1.5, 0.5, 1.0])
+        q0 = p0[:2] / p0[2]; q1 = p1[:2] / p1[2]
+        mod_px = float(np.linalg.norm(q1 - q0))
+    except Exception:
+        mod_px = 4.0
+    # build pyramid levels (2x2 average) like EAN B(...)
+    levels = [gray.astype(np.uint8, copy=False)]
+    cur = levels[0]
+    while min(cur.shape[:2]) >= 48:
+        h, w = cur.shape[:2]; h2, w2 = h // 2, w // 2
+        if h2 == 0 or w2 == 0:
+            break
+        cc = cur[:h2 * 2, :w2 * 2]
+        nxt = ((cc[0::2, 0::2].astype(np.uint16) + cc[0::2, 1::2].astype(np.uint16) +
+                cc[1::2, 0::2].astype(np.uint16) + cc[1::2, 1::2].astype(np.uint16) + 2) >> 2).astype(np.uint8)
+        levels.append(nxt)
+        cur = nxt
+    c = 0
+    while c + 1 < len(levels) and mod_px / float(1 << (c + 1)) >= 2.5:
+        c += 1
+    p = 1.0 / float(1 << c)
+    M = 0.5 * p - 0.5
+    lev = levels[c].astype(np.float32)
+    def sample_at(du, dv):
+        pts = np.stack([u + du, v + dv], axis=-1).reshape(-1, 1, 2)
+        proj = cv2.perspectiveTransform(pts, np.asarray(H, np.float64)).reshape(N, N, 2)
+        mx = (proj[..., 0] * p + M).astype(np.float32)
+        my = (proj[..., 1] * p + M).astype(np.float32)
+        return cv2.remap(lev, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    raw = sample_at(0.0, 0.0).astype(np.float32)
+    if mod_px * p < 2.0:
+        return raw, np.zeros_like(raw)
+    offs = [(0.0, 0.0), (0.25, 0.25), (-0.25, 0.25), (0.25, -0.25), (-0.25, -0.25)]
+    samples = [sample_at(du, dv) for du, dv in offs]
+    stack = np.stack(samples, axis=0)
+    raw = stack.mean(axis=0).astype(np.float32)
+    spread = (stack.max(axis=0) - stack.min(axis=0)).astype(np.float32)
+    return raw, spread
+
+
+def _ean_strategies(gray: np.ndarray, H: np.ndarray, N: int, version: int):
+    """EAN-style normalised residual strategy (with spread weighting and optional uniform-block downweighting)."""
+    raw, spread = _ean_sampling(gray, H, N)
+    res = _ean_residual(raw, N, 4, clamp=False)
+    # spread weighting j(...)
+    flat = raw.reshape(-1)
+    srt = np.sort(flat)
+    p05 = float(srt[int(0.05 * len(srt))]); p95 = float(srt[int(0.95 * len(srt))])
+    scale = max(1.0, p95 - p05)
+    w = 1.0 - 0.6 * np.minimum(1.0, spread / scale)
+    weighted = res * w
+    out = []
+    bits = weighted > 0
+    conf = np.abs(weighted).astype(np.float32)
+    out.append(("ean_residual", bits, conf))
+    # L(...) uniform-block downweighting (3x3/4x4 blocks of same sign)
+    sign = weighted > 0
+    block_mark = np.zeros((N, N), np.uint8)
+    for e in (3, 4):
+        if e > N:
+            continue
+        for r0 in range(0, N - e + 1):
+            for c0 in range(0, N - e + 1):
+                blk = sign[r0:r0 + e, c0:c0 + e]
+                if blk.all() or (~blk).all():
+                    block_mark[r0:r0 + e, c0:c0 + e] = np.maximum(block_mark[r0:r0 + e, c0:c0 + e], e)
+    if block_mark.any():
+        scaled = weighted.copy()
+        scaled[block_mark == 4] *= 0.1
+        scaled[block_mark == 3] *= 0.6
+        out.append(("ean_residual_blocks", scaled > 0, np.abs(scaled).astype(np.float32)))
+    # transposed residual (mirrored symbol fallback)
+    out.append(("ean_residual_T", (weighted.T > 0), np.abs(weighted.T).astype(np.float32)))
+    return out
+
+
 def decode_from_grid(gray: np.ndarray, cand: GridCandidate, ai_model=None, S: int = 20,
                      verbose: bool = False, try_all_masks: bool = False, full: bool = True,
-                     deadline: float = None, known_fmt: Optional[Tuple[str, int]] = None):
+                     deadline: float = None, known_fmt: Optional[Tuple[str, int]] = None,
+                     fast_only: bool = False):
     """Try to decode a QR from a detected grid candidate (staged feature/threshold search)."""
     N = cand.N
     rect = rectified(gray, cand.H, N, S=S)
@@ -443,15 +601,22 @@ def decode_from_grid(gray: np.ndarray, cand: GridCandidate, ai_model=None, S: in
             fast_strategies.append(("ai_classifier", probs > 0.5, np.abs(probs - 0.5) * 2.0))
         except Exception:
             pass
-    for fname in ("mean", "median", "cen_mean", "p20", "darkhalf", "rel_mean"):
+    try:
+        for ename, ebits, econf in _ean_strategies(gray, cand.H, N, cand.version):
+            fast_strategies.append((ename, ebits, econf))
+    except Exception:
+        pass
+    feature_names = ("mean", "median", "cen_mean", "p20", "darkhalf", "rel_mean")
+    for fname in feature_names:
         f = feats[fname]
         thrs = _thresholds_for_feature(f)
         fast_strategies.append((fname, *_make_strategy(f, thrs[0])))
-        if fname in ("mean", "p20", "median"):
-            vals = f[np.isfinite(f)]
-            for q in (0.42, 0.58):
-                t = float(np.quantile(vals, q))
-                fast_strategies.append((fname, *_make_strategy(f, t)))
+    for fname in ("mean", "p20", "median"):
+        f = feats[fname]
+        vals = f[np.isfinite(f)]
+        for q in (0.42, 0.58):
+            t = float(np.quantile(vals, q))
+            fast_strategies.append((fname, *_make_strategy(f, t)))
 
     def eval_strategies(strategies, fmt_list):
         nonlocal best
@@ -485,17 +650,29 @@ def decode_from_grid(gray: np.ndarray, cand: GridCandidate, ai_model=None, S: in
     relaxed = known_fmt is not None
     if eval_strategies(fast_strategies, fmt_cands):
         pass
+    if fast_only:
+        if best is None:
+            return None
+        score, res, parsed, matrix, ec, mask, fd, fname, ok_c = best
+        return {
+            "score": score, "res": res, "parsed": parsed, "matrix": matrix if ok_c else None,
+            "ec": ec, "mask": mask, "fmt_dist": fd, "feature": fname, "ok": ok_c,
+            "version": cand.version, "H": cand.H, "fixed_score": cand.fixed_score,
+        }
     elif alt_fmt and (best is None or not best[8]) and (cand.fixed_score >= 0.72 or relaxed):
         # try alternative EC levels with the top few strategies
-        core_strategies = fast_strategies[:4]
+        core_strategies = fast_strategies[:8]
         eval_strategies(core_strategies, alt_fmt)
-    if (best is None or not best[8]) and (cand.fixed_score >= 0.85 or relaxed):
+    if (best is None or not best[8]) and (cand.fixed_score >= 0.75 or relaxed):
         # exhaustive format fallback: damaged format-info modules can corrupt EC level and mask bits
         tried = {(ec, m) for _, ec, m in fmt_cands} | {(ec, m) for _, ec, m in alt_fmt}
         all_fmt = [(4, ec, m) for m in range(8) for ec in ("L", "M", "Q", "H") if (ec, m) not in tried]
         if all_fmt:
-            eval_strategies(fast_strategies[:2], all_fmt)
-    if (best is None or not best[8]) and full and (cand.fixed_score >= 0.85 or relaxed):
+            # key strategies only for the brute-force all-format fallback
+            key_names = ("ai_classifier", "ean_residual", "ean_residual_blocks", "mean", "median", "cen_mean")
+            key_strats = [st for st in fast_strategies if st[0] in key_names]
+            eval_strategies(key_strats, all_fmt)
+    if (best is None or not best[8]) and full and (cand.fixed_score >= 0.75 or relaxed):
         # limited fallback search only when the grid looks reliable but fast strategies failed
         extra = []
         for fname in ("rel_mean", "p10", "p30"):
@@ -573,6 +750,28 @@ def _result_from_zxing(image_bgr: np.ndarray, zres, elapsed: float):
     orientations = _corner_orientations(corners0)
     best = None
     best_geom = None
+    raw_bytes = getattr(zres, "bytes", None)
+    payloads = []
+    if raw_bytes:
+        try:
+            payloads.append(bytes(raw_bytes))
+        except Exception:
+            pass
+    payloads.append(text)
+
+    def _build_qr(v, ec, m):
+        qbest = None
+        for payload in payloads:
+            try:
+                qr = _qrcode.QRCode(version=v, error_correction=qrspec.EC_CONST[ec], mask_pattern=m, border=0)
+                qr.add_data(payload, optimize=0)
+                qr.make(fit=False)
+                mat = np.array([[bool(x) for x in row] for row in qr.modules], dtype=bool)
+                return qr, mat
+            except Exception:
+                continue
+        return None, None
+
     for corners in orientations:
         for v in versions:
             N = 17 + 4 * v
@@ -604,12 +803,8 @@ def _result_from_zxing(image_bgr: np.ndarray, zres, elapsed: float):
                 f = feats[fname]
                 b, _ = _threshold_bits_otsu(f)
                 for (fd, ec, m) in fmt_list[:4]:
-                    try:
-                        qr = _qrcode.QRCode(version=v, error_correction=qrspec.EC_CONST[ec], mask_pattern=m, border=0)
-                        qr.add_data(text, optimize=0)
-                        qr.make(fit=False)
-                        mat = np.array([[bool(x) for x in row] for row in qr.modules], dtype=bool)
-                    except Exception:
+                    qr, mat = _build_qr(v, ec, m)
+                    if qr is None:
                         continue
                     agree = float((mat == b).mean())
                     core_ok = float((mat[core] == b[core]).mean())
@@ -631,12 +826,8 @@ def _result_from_zxing(image_bgr: np.ndarray, zres, elapsed: float):
         if not (zx_valid and v_extra and ec_extra and mask_extra is not None and best_geom is not None):
             return None
         core_acc, v, H, corners, bits = best_geom
-        try:
-            qr = _qrcode.QRCode(version=v, error_correction=qrspec.EC_CONST[ec_extra], mask_pattern=mask_extra, border=0)
-            qr.add_data(text, optimize=0)
-            qr.make(fit=False)
-            mat = np.array([[bool(x) for x in row] for row in qr.modules], dtype=bool)
-        except Exception:
+        qr, mat = _build_qr(v, ec_extra, mask_extra)
+        if qr is None:
             return None
         ec, m_c = ec_extra, mask_extra
         agree_val = float((mat == bits).mean()) if bits is not None else 0.0
@@ -651,7 +842,7 @@ def _result_from_zxing(image_bgr: np.ndarray, zres, elapsed: float):
         data_bytes = b"".join(bytes(fb[:d]) for fb, (t, d) in zip(full_blocks, blocks))
     except Exception:
         data_bytes = b""
-    parsed = parse_bitstream(data_bytes) if data_bytes else {"valid": True, "text": text, "padding_ok": True, "segments": []}
+    parsed = parse_bitstream(data_bytes, v) if data_bytes else {"valid": True, "text": text, "padding_ok": True, "segments": []}
     if not parsed.get("valid"):
         parsed = {"valid": True, "text": text, "padding_ok": True, "segments": []}
     method = f"zxing+reencode({agree:.2f})" if agree >= 0.80 else f"zxing+checksum({agree:.2f})"
@@ -803,7 +994,7 @@ def _decode_from_zxing_error(gray: np.ndarray, zr, ai_model, deadline, t0: float
     return None
 
 
-def _zxing_sweep(image_bgr: np.ndarray, ai_model=None, deadline: float = None, verbose: bool = False):
+def _zxing_sweep(image_bgr: np.ndarray, ai_model=None, deadline: float = None, verbose: bool = False, phase: str = 'all'):
     """Multi-variant ZXing-C++ sweep + flatten/redraw of checksum-failed detections (EAN-style)."""
     import zxingcpp
     t0 = time.time()
@@ -858,7 +1049,7 @@ def _zxing_sweep(image_bgr: np.ndarray, ai_model=None, deadline: float = None, v
                                  for v in (p.x, p.y)))
                     if key not in seen_err:
                         seen_err.add(key)
-                        errors.append((name, g, zr, coord_scale))
+                        errors.append((name, _to_gray(g), zr, coord_scale))
         if valid_cands:
             # Prefer a re-encoded matrix verification, then highest matrix agreement (handles multi-code photos).
             valid_cands.sort(key=lambda r: (1 if "reencode" in r.method else 0, float(r.fixed_score or 0)), reverse=True)
@@ -881,11 +1072,23 @@ def _zxing_sweep(image_bgr: np.ndarray, ai_model=None, deadline: float = None, v
             if key in seen_err:
                 continue
             seen_err.add(key)
-            errors.append((name, g, zr, coord_scale))
+            errors.append((name, _to_gray(g), zr, coord_scale))
         return None
 
-    def variants():
-        # 0) 1000px variants first: preserve the original fast path's scale behavior and multi-code ordering
+    cache = {}
+    def prep():
+        if 'v' not in cache:
+            M0 = max(orig_gray.shape[:2])
+            v = to_gray_js(resize_box_js(image_bgr, 1600))
+            b = to_gray_js(resize_box_js(image_bgr, 1000))
+            A = to_gray_js(image_bgr)
+            cache.update({'M0': M0, 'v': v, 'b': b, 'A': A,
+                          'L': max(1.0, M0 / 1600.0), 'N': max(1.0, M0 / 1000.0),
+                          'z': otsu_js(v)})
+        return cache
+
+    def fast_variants():
+        # legacy 1000px variants first (preserve fast path + multi-code ordering)
         base1000, s1000 = _resize_max_side(image_bgr, 1000)
         g1000 = _to_gray(base1000)
         to_orig_1000 = 1.0 / s1000
@@ -902,56 +1105,117 @@ def _zxing_sweep(image_bgr: np.ndarray, ai_model=None, deadline: float = None, v
         yield ("inv1000", 255 - g1000, to_orig_1000, {"try_denoise": True})
         up1000 = cv2.resize(g1000, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
         yield ("up2_1000", up1000, 0.5 * to_orig_1000, {})
-        # 1) cheap high-yield variants on 1600px-normalized image
+        # cheap EAN cleaned variants
+        pr = prep(); v = pr['v']; b = pr['b']; L = pr['L']; Nsc = pr['N']; z = pr['z']
+        yield ("ean_smooth_light", adaptive_threshold_js(gaussian_blur_js(v, 1.5), .1, 3), L, {})
+        yield ("ean_sharpen_strong", unsharp_js(v, 8, 5), L, {"try_denoise": True})
+        yield ("ean_even_small", adaptive_threshold_js(v, .05, 5), L, {"try_denoise": True})
+        yield ("ean_even_large", adaptive_threshold_js(v, .25, 3), L, {"try_denoise": True})
+        yield ("ean_unblur_light", backproject_js(b, 1.5), Nsc, {"binarizer": "global", "try_denoise": True})
+        yield ("ean_unblur_strong", backproject_js(b, 5.0), Nsc, {"binarizer": "global", "try_denoise": True})
+        yield ("ean_smooth", gaussian_blur_js(v, 1.0), L, {})
+        yield ("ean_darkest", threshold_js(v, max(15, z - 40)), L, {})
+        yield ("ean_faint", threshold_js(v, min(240, z + 40)), L, {})
+        yield ("ean_upscale2", upscale2_js(v), L / 2.0, {})
+        yield ("ean_denoise_orig", image_bgr, 1.0, {"try_denoise": True})
+        # our v2 variants (restored: these carry many of the 390 deterministic v2 wins)
         yield ("orig", work_gray, work_to_orig, {})
         try:
-            clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(work_gray)
-            yield ("clahe", clahe, work_to_orig, {})
+            yield ("clahe", cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(work_gray), work_to_orig, {})
         except Exception:
             pass
         yield ("unsharp", _unsharp(work_gray, 3.0, 1.5), work_to_orig, {"try_denoise": True})
         yield ("unsharp_strong", _unsharp(work_gray, 8.0, 5.0), work_to_orig, {"try_denoise": True})
         yield ("flat_large", _flatten_illum(work_gray, max(10.0, wm * 0.25)), work_to_orig, {"try_denoise": True})
         yield ("flat_small", _flatten_illum(work_gray, max(4.0, wm * 0.05)), work_to_orig, {"try_denoise": True})
-        yield ("adaptive", _adaptive_bin(work_gray), work_to_orig, {})
-        blur3 = cv2.GaussianBlur(work_gray, (3, 3), 0)
-        otsu = cv2.threshold(blur3, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
-        yield ("otsu", otsu, work_to_orig, {})
+        try:
+            yield ("adaptive", _adaptive_bin(work_gray), work_to_orig, {})
+        except Exception:
+            pass
+        try:
+            blur3 = cv2.GaussianBlur(work_gray, (3, 3), 0)
+            yield ("otsu", cv2.threshold(blur3, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1], work_to_orig, {})
+        except Exception:
+            pass
         yield ("inv", 255 - work_gray, work_to_orig, {"try_denoise": True})
         meanv = float(work_gray.mean())
-        yield ("darkest", np.where(work_gray <= max(15.0, meanv - 40.0), 0, 255).astype(np.uint8),
-               work_to_orig, {})
-        yield ("faint", np.where(work_gray <= min(240.0, meanv + 40.0), 0, 255).astype(np.uint8),
-               work_to_orig, {})
+        yield ("darkest", np.where(work_gray <= max(15.0, meanv - 40.0), 0, 255).astype(np.uint8), work_to_orig, {})
+        yield ("faint", np.where(work_gray <= min(240.0, meanv + 40.0), 0, 255).astype(np.uint8), work_to_orig, {})
         yield ("denoise", cv2.medianBlur(work_gray, 3), work_to_orig, {"try_denoise": True})
-        # 2) 2x upscale (EAN does this on the 1600px normalized image)
         if wm <= 1600:
             up = cv2.resize(work_gray, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
             yield ("up2", up, 0.5 * work_to_orig, {})
-        # 3) Richardson-Lucy deconvolution at <=1000px with GlobalHistogram (EAN's unblur variants)
+        # Richardson-Lucy deconvolution at <=1000px (v2 variants; cheap and high-yield)
         if not out_of_time():
             small, s_small = _resize_max_side(work_gray, 1000)
             small_to_orig = s_small * work_to_orig
             yield ("rl_1.5", _rl_deconvolve(small, 1.5), small_to_orig,
                    {"binarizer": "global", "try_denoise": True})
-            yield ("rl_5", _rl_deconvolve(small, 5.0), small_to_orig,
-                   {"binarizer": "global", "try_denoise": True})
-        # 4) full-size variants when the original is larger than 1600px
+            if not out_of_time():
+                yield ("rl_5", _rl_deconvolve(small, 5.0), small_to_orig,
+                       {"binarizer": "global", "try_denoise": True})
+        # EAN full-size variants (capped at 2600px for very large photos)
+        if pr['M0'] > 1600 and not out_of_time():
+            A = pr['A']
+            full_scale = 1.0
+            if pr['M0'] > 2600:
+                sc_full = 2600.0 / pr['M0']
+                A = cv2.resize(A, (max(1, int(round(A.shape[1] * sc_full))), max(1, int(round(A.shape[0] * sc_full)))),
+                               interpolation=cv2.INTER_AREA)
+                full_scale = 1.0 / sc_full
+            yield ("ean_full_sharpen", unsharp_js(A, 2, 3), full_scale, {"try_denoise": True})
+            if not out_of_time():
+                yield ("ean_full_sharpen_strong", unsharp_js(A, 8, 5), full_scale, {"try_denoise": True})
+            if not out_of_time():
+                yield ("ean_full_even_large", adaptive_threshold_js(A, .25, 3), full_scale, {"try_denoise": True})
+            if not out_of_time():
+                yield ("ean_full_even_small", adaptive_threshold_js(A, .05, 5), full_scale, {"try_denoise": True})
+        # v2 full-size variants
         if max(orig_gray.shape[:2]) > 1600 and not out_of_time():
             yield ("full_unsharp", _unsharp(orig_gray, 2.0, 3.0), 1.0, {"try_denoise": True})
-            yield ("full_unsharp_strong", _unsharp(orig_gray, 8.0, 5.0), 1.0, {"try_denoise": True})
-            yield ("full_flat_large", _flatten_illum(orig_gray, max(10.0, max(orig_gray.shape[:2]) * 0.25)),
-                   1.0, {"try_denoise": True})
-            yield ("full_flat_small", _flatten_illum(orig_gray, max(4.0, max(orig_gray.shape[:2]) * 0.05)),
-                   1.0, {"try_denoise": True})
+            if not out_of_time():
+                yield ("full_unsharp_strong", _unsharp(orig_gray, 8.0, 5.0), 1.0, {"try_denoise": True})
+            if not out_of_time():
+                yield ("full_flat_large", _flatten_illum(orig_gray, max(10.0, max(orig_gray.shape[:2]) * 0.25)),
+                       1.0, {"try_denoise": True})
+            if not out_of_time():
+                yield ("full_flat_small", _flatten_illum(orig_gray, max(4.0, max(orig_gray.shape[:2]) * 0.05)),
+                       1.0, {"try_denoise": True})
 
-    for name, g, coord_scale, opts in variants():
+    def slow_variants():
+        if False:
+            yield ("none", work_gray, work_to_orig, {})
+
+    sweep_start = time.time()
+    variant_deadline = deadline
+    if phase == 'fast' and deadline is not None:
+        rem = deadline - sweep_start
+        if rem > 0.2:
+            variant_deadline = sweep_start + rem * 0.65
+    if phase == 'fast':
+        variant_iter = fast_variants()
+    elif phase == 'slow':
+        variant_iter = slow_variants()
+    else:
+        def _all_variants():
+            yield from fast_variants()
+            yield from slow_variants()
+        variant_iter = _all_variants()
+    for name, g, coord_scale, opts in variant_iter:
+        if variant_deadline is not None and time.time() > variant_deadline:
+            break
         res = try_variant(name, g, coord_scale, opts)
         if res is not None:
             return res
 
     # 5) flatten + redraw: use ZXing's detection geometry on checksum failures, decode with our RS erasure engine
-    for name, g, zr, coord_scale in errors[:6]:
+    max_err = 4
+    prio = {'orig1000': 0, 'up2_1000': 1, 'clahe1000': 2, 'unsharp_strong': 3, 'unsharp': 4,
+            'orig': 5, 'clahe': 6, 'flat_small': 7, 'flat_large': 8, 'full_unsharp_strong': 9,
+            'full_unsharp': 10, 'up2': 11, 'adaptive': 12, 'otsu1000': 13, 'inv1000': 14,
+            'ean_sharpen_strong': 15, 'ean_even_small': 16, 'ean_even_large': 17}
+    errors.sort(key=lambda e: prio.get(e[0], 50))
+    for name, g, zr, coord_scale in errors[:max_err]:
         if out_of_time():
             break
         res = _decode_from_zxing_error(g, zr, ai_model, deadline, t0)
@@ -963,6 +1227,305 @@ def _zxing_sweep(image_bgr: np.ndarray, ai_model=None, deadline: float = None, v
     return best_fallback
 
 
+def _flatten_result(pyr, cpic: dict, r: dict, t0: float, prefix: str, score: float):
+    """Build a DecodeResult from a solved EAN flatten grid."""
+    from .ean_flatten import EC_NAMES, homography_from_quad
+    v = r["version"]
+    N = 17 + 4 * v
+    Hn = homography_from_quad(cpic["quad"])
+    H = Hn @ np.diag([float(N), float(N), 1.0])
+    corners = _corners_from_H(H, N)
+    data = r.get("data", b"")
+    parsed = parse_bitstream(data, v) if data else None
+    if not parsed or not parsed.get("valid"):
+        parsed = {"valid": True, "text": r["text"], "padding_ok": True, "segments": []}
+    ec = EC_NAMES[r["level"]]
+    try:
+        blocks = qrspec.blocks_spec(v, ec)
+        redundancy = sum(t - d for t, d in blocks)
+        block_info = [{"ok": True, "total": t, "data": d, "ec": t - d} for t, d in blocks]
+    except Exception:
+        redundancy = 0
+        block_info = []
+    return DecodeResult(ok=True, text=r["text"], bytes_data=data, version=v, N=N, ec=ec,
+                        mask=r["mask"], matrix=r["grid"].reshape(N, N).astype(bool),
+                        H=H, corners=corners,
+                        method=f"{prefix}({r['method']})",
+                        used=int(r.get("missing", 0)), redundancy=redundancy,
+                        fixed_score=float(score), block_info=block_info, parsed=parsed,
+                        elapsed=time.time() - t0)
+
+
+def _try_ean_custom(gray: np.ndarray, ai_model, deadline, t0: float, image_bgr=None):
+    """EAN-inspired finder detector + edge-fitted homography + our AI/RS grid decoder."""
+    from .ean_finder import ean_grid_candidates
+    from .geometry import optimize_homography, optimize_homography_accuracy, evaluate_grid
+    cands = ean_grid_candidates(gray, max_candidates=8, deadline=deadline)
+    # if the best candidate is weak, do not spend the whole custom budget on failures
+    if cands and cands[0].fixed_score < 0.72 and deadline is not None:
+        deadline = min(deadline, time.time() + 1.2)
+    pyr = None
+    flat_cache = {}
+
+    def flatten_on_finder(cand, out_fs):
+        nonlocal pyr
+        if image_bgr is None:
+            return None
+        if deadline is not None and time.time() > deadline:
+            return None
+        try:
+            if pyr is None:
+                from .ean_flatten import EaPyramid
+                pyr = EaPyramid(cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB))
+            key = (cand.version, tuple(np.round(_corners_from_H(cand.H, cand.N).reshape(-1), 1).tolist()))
+            if key in flat_cache:
+                return flat_cache[key]
+            corners = _corners_from_H(cand.H, cand.N)
+            quad = [{"x": float(p[0]), "y": float(p[1])} for p in corners]
+            cpic = {"version": cand.version, "quad": quad, "inverted": False, "score": float(cand.fixed_score)}
+            from .ean_flatten import flatten_try_candidate
+            r = flatten_try_candidate(pyr, cpic, deadline=deadline, try_flex=False)
+            res = _flatten_result(pyr, cpic, r, t0, "ean_reader+flatten", cand.fixed_score) if r else None
+            flat_cache[key] = res
+            return res
+        except Exception:
+            return None
+
+    def make_result(out, v):
+        N = 17 + 4 * v
+        return DecodeResult(ok=True, text=out["parsed"]["text"], bytes_data=out["res"]["data"],
+                            version=v, N=N, ec=out["ec"], mask=out["mask"], matrix=out["matrix"],
+                            H=out["H"], corners=_corners_from_H(out["H"], N),
+                            method=f"ean_reader+rs({out['feature']})",
+                            used=out["res"]["used"], redundancy=out["res"]["redundancy"],
+                            fixed_score=out["fixed_score"],
+                            block_info=[{k: v2 for k, v2 in b.items() if k != "full"} for b in out["res"]["blocks"]],
+                            parsed=out["parsed"], elapsed=time.time() - t0)
+
+    for ci, cand in enumerate(cands):
+        if deadline is not None and time.time() > deadline:
+            break
+        # 1) quick primary-format decode
+        out = decode_from_grid(gray, cand, ai_model=ai_model, S=20, full=True,
+                               deadline=deadline, fast_only=True)
+        if out is not None and out.get("ok"):
+            return make_result(out, cand.version)
+        # 1b) for high-confidence grids, try EAN's grid-solver (sampling/classification/RS erasures) on this quad first
+        if ci == 0 and cand.fixed_score >= 0.9:
+            fr = flatten_on_finder(cand, cand.fixed_score)
+            if fr is not None and fr.ok:
+                return fr
+        # 2) optimize promising top candidates with both objectives; quick decode on each
+        trials = []
+        if ci < 2 and cand.fixed_score >= 0.68 and (deadline is None or time.time() < deadline - 0.5):
+            for opt_fn in (optimize_homography_accuracy, optimize_homography):
+                if deadline is not None and time.time() > deadline - 0.3:
+                    break
+                try:
+                    if opt_fn is optimize_homography:
+                        Hopt, _g = optimize_homography(gray, cand.H, cand.version, maxiter=60, quick=False)
+                    else:
+                        Hopt, _v = optimize_homography_accuracy(gray, cand.H, cand.version, maxiter=30)
+                    try:
+                        fs2 = evaluate_grid(gray, Hopt, cand.version)[0]
+                    except Exception:
+                        fs2 = cand.fixed_score
+                    tc = GridCandidate(version=cand.version, N=cand.N, H=Hopt,
+                                       score=max(cand.score, fs2), fixed_score=fs2)
+                    out = decode_from_grid(gray, tc, ai_model=ai_model, S=20, full=True,
+                                           deadline=deadline, fast_only=True)
+                    if out is not None and out.get("ok"):
+                        return make_result(out, cand.version)
+                    trials.append(tc)
+                except Exception:
+                    pass
+        # 3) full decode pass on the direct grid + best optimized grid for the top candidates only
+        if ci < 2 and cand.fixed_score >= 0.6:
+            trials.sort(key=lambda c: -c.fixed_score)
+            full_list = [cand] + trials[:1]
+            for tc in full_list:
+                if deadline is not None and time.time() > deadline:
+                    break
+                out = decode_from_grid(gray, tc, ai_model=ai_model, S=20, full=True,
+                                       deadline=deadline, fast_only=False)
+                if out is not None and out.get("ok"):
+                    return make_result(out, cand.version)
+    return None
+
+
+def _density_peaks(gray: np.ndarray, max_peaks: int = 4):
+    """Find high-edge-density regions (candidate small-QR locations); downscales large images for speed."""
+    h, w = gray.shape[:2]
+    if max(h, w) > 1800:
+        sc = 1800.0 / max(h, w)
+        sw = max(1, int(round(w * sc))); sh = max(1, int(round(h * sc)))
+        small = cv2.resize(gray, (sw, sh), interpolation=cv2.INTER_AREA)
+    else:
+        small = gray; sw, sh = w, h
+    gx = cv2.Sobel(small, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(small, cv2.CV_32F, 0, 1, ksize=3)
+    mag = np.abs(gx) + np.abs(gy)
+    win = max(20, int(min(sh, sw) * 0.04))
+    dens = cv2.boxFilter(mag, -1, (win, win), normalize=True)
+    peaks = []
+    d = dens.copy()
+    for _ in range(max_peaks):
+        y, x = np.unravel_index(np.argmax(d), d.shape)
+        val = float(d[y, x])
+        if val <= 1.0:
+            break
+        peaks.append((int(round(x * w / float(sw))), int(round(y * h / float(sh))), val))
+        rad = int(win * 2)
+        d[max(0, y - rad):min(sh, y + rad + 1), max(0, x - rad):min(sw, x + rad + 1)] = 0
+    return peaks
+
+
+def _fine_crops(image_bgr: np.ndarray, peaks, radius_frac: float = 0.09, target: int = 600):
+    h, w = image_bgr.shape[:2]
+    r = int(min(h, w) * radius_frac)
+    out = []
+    for (x, y, _v) in peaks:
+        x0 = max(0, x - r); x1 = min(w, x + r)
+        y0 = max(0, y - r); y1 = min(h, y + r)
+        if x1 - x0 < 60 or y1 - y0 < 60:
+            continue
+        crop = image_bgr[y0:y1, x0:x1]
+        ch, cw = crop.shape[:2]
+        sc = target / float(max(ch, cw))
+        if sc > 6.0:
+            sc = 6.0
+        if sc < 1.0:
+            sc = 1.0
+        if abs(sc - 1.0) > 1e-3:
+            up = cv2.resize(crop, (max(1, int(round(cw * sc))), max(1, int(round(ch * sc)))),
+                            interpolation=cv2.INTER_CUBIC)
+        else:
+            up = crop
+        out.append((up, x0, y0, sc))
+    return out
+
+
+def _try_fine_zxing(image_bgr: np.ndarray, ai_model, deadline, t0: float):
+    """Cheap check: decode small QR codes found in upscaled high-density crops via ZXing."""
+    h, w = image_bgr.shape[:2]
+    if max(h, w) < 900:
+        return None
+    import zxingcpp
+    gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+    peaks = _density_peaks(gray, 3)
+    fine_deadline = min(deadline, time.time() + 0.7) if deadline is not None else time.time() + 0.7
+    for up, x0, y0, sc in _fine_crops(image_bgr, peaks):
+        if time.time() > fine_deadline:
+            break
+        gray_up = cv2.cvtColor(up, cv2.COLOR_BGR2GRAY)
+        try:
+            var_list = [up]
+            var_list.append(adaptive_threshold_js(gray_up, .05, 5))
+            var_list.append(adaptive_threshold_js(gray_up, .25, 3))
+            var_list.append(adaptive_threshold_js(gaussian_blur_js(gray_up, 1.5), .1, 3))
+        except Exception:
+            var_list = [up]
+        for vimg in var_list:
+            try:
+                results = zxingcpp.read_barcodes(vimg, formats=zxingcpp.BarcodeFormat.QRCode, try_rotate=True,
+                                                 try_downscale=True, try_invert=True,
+                                                 text_mode=zxingcpp.TextMode.Plain, return_errors=True)
+            except Exception:
+                continue
+            for zr in results:
+                if not (getattr(zr, "valid", False) and getattr(zr, "text", "")):
+                    continue
+                res = _result_from_zxing(vimg, zr, time.time() - t0)
+                if res is not None and res.ok:
+                    M = np.array([[1.0 / sc, 0.0, float(x0)], [0.0, 1.0 / sc, float(y0)], [0.0, 0.0, 1.0]])
+                    if res.H is not None:
+                        res.H = M @ res.H
+                    if res.corners is not None:
+                        res.corners = np.asarray(res.corners, dtype=np.float32) / sc + np.array([x0, y0], dtype=np.float32)
+                    res.method = f"fine:{res.method}"
+                    res.elapsed = time.time() - t0
+                    return res
+            if time.time() > fine_deadline:
+                break
+    return None
+
+
+def _try_fine_flatten(image_bgr: np.ndarray, deadline, t0: float):
+    """Try the flatten solver on upscaled high-density crops (tiny QR codes in large photos)."""
+    from .ean_flatten import EaPyramid, flatten_try_candidate
+    from .ean_er import iter_quad_batches
+    h, w = image_bgr.shape[:2]
+    if max(h, w) < 900:
+        return None
+    gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+    peaks = _density_peaks(gray, 3)
+    for up, x0, y0, sc in _fine_crops(image_bgr, peaks):
+        if deadline is not None and time.time() > deadline:
+            break
+        try:
+            pyr = EaPyramid(cv2.cvtColor(up, cv2.COLOR_BGR2RGB))
+            for bname, batch in iter_quad_batches(pyr, deadline=deadline, limit=120):
+                if deadline is not None and time.time() > deadline:
+                    break
+                for c in batch[:2]:
+                    if deadline is not None and time.time() > deadline:
+                        break
+                    cpic = {**c, "quad": pyr.to_picture(c["quad"])}
+                    cand_deadline = deadline
+                    if deadline is not None:
+                        cand_deadline = min(deadline, time.time() + max(0.8, min(2.5, (deadline - time.time()) * 0.6)))
+                    try:
+                        r = flatten_try_candidate(pyr, cpic, deadline=cand_deadline, try_flex=False)
+                    except Exception:
+                        r = None
+                    if r and r.get("text"):
+                        res = _flatten_result(pyr, cpic, r, t0, "fine_flatten", float(c.get("score", 0.0)))
+                        M = np.array([[1.0 / sc, 0.0, float(x0)], [0.0, 1.0 / sc, float(y0)], [0.0, 0.0, 1.0]])
+                        res.H = M @ res.H
+                        res.corners = np.asarray(res.corners, dtype=np.float32) / sc + np.array([x0, y0], dtype=np.float32)
+                        return res
+        except Exception:
+            continue
+    return None
+
+
+def _try_ean_flatten(image_bgr: np.ndarray, deadline, t0: float):
+    """EAN flatten/redraw pipeline: er finder-square detector + grid solve + clean redraw."""
+    from .ean_flatten import EaPyramid, flatten_try_candidate
+    from .ean_er import iter_quad_batches
+    rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
+    pyr = EaPyramid(rgb)
+    tried = set()
+
+    def sig(c):
+        q = c["quad"]
+        return (c["version"], tuple((round(p["x"] * 10), round(p["y"] * 10)) for p in q))
+
+    for bname, batch in iter_quad_batches(pyr, deadline=deadline):
+        if deadline is not None and time.time() > deadline:
+            break
+        for c in batch[:3]:
+            if deadline is not None and time.time() > deadline:
+                break
+            sg = sig(c)
+            if sg in tried:
+                continue
+            tried.add(sg)
+            cpic = {**c, "quad": pyr.to_picture(c["quad"])}
+            if deadline is not None:
+                cand_deadline = min(deadline, time.time() + max(1.0, min(3.5, (deadline - time.time()) * 0.6)))
+            else:
+                cand_deadline = None
+            try:
+                r = flatten_try_candidate(pyr, cpic, deadline=cand_deadline, try_flex=False)
+            except Exception:
+                r = None
+            if not r or not r.get("text"):
+                continue
+            return _flatten_result(pyr, cpic, r, t0, "ean_flatten", float(c.get("score", 0.0)))
+    return None
+
+
 def decode_image(image_bgr: np.ndarray, ai_model=None, use_zxing: bool = True, try_invert: bool = True,
                  max_grid_candidates: int = 4, verbose: bool = False, force_custom: bool = False,
                  time_budget: float = 15.0) -> DecodeResult:
@@ -972,13 +1535,67 @@ def decode_image(image_bgr: np.ndarray, ai_model=None, use_zxing: bool = True, t
         image_bgr = cv2.cvtColor(image_bgr, cv2.COLOR_GRAY2BGR)
     h0, w0 = image_bgr.shape[:2]
 
-    # 1) fast path: multi-variant ZXing-C++ sweep + flatten/redraw of checksum failures (up to 1600px/full-size).
-    # Give the sweep a bounded share of the budget so the custom AI/RS path always gets a chance on hard photos.
+    # 1) fast ZXing sweep (cheap variants) first; keep easy images fast.
     if use_zxing and not force_custom:
-        sweep_deadline = deadline
-        if deadline is not None and time_budget:
-            sweep_deadline = min(deadline, t0 + max(2.5, float(time_budget) * 0.55))
-        res = _zxing_sweep(image_bgr, ai_model=ai_model, deadline=sweep_deadline, verbose=verbose)
+        fast_deadline = None
+        if deadline is not None:
+            fast_deadline = min(deadline, t0 + min(3.0, max(1.5, float(time_budget or 15.0) * 0.18)))
+        res = _zxing_sweep(image_bgr, ai_model=ai_model, deadline=fast_deadline, verbose=verbose, phase='fast')
+        if res is not None and res.ok:
+            res.elapsed = time.time() - t0
+            return res
+        # 1a2) cheap fine-region check: tiny QR codes in large photos (upscaled high-density crops)
+        if deadline is None or time.time() < deadline - 0.2:
+            try:
+                fine_res = _try_fine_zxing(image_bgr, ai_model,
+                                           min(deadline, time.time() + 1.0) if deadline is not None else None, t0)
+                if fine_res is not None and fine_res.ok:
+                    fine_res.elapsed = time.time() - t0
+                    return fine_res
+            except Exception:
+                pass
+
+    # 1b) EAN-style custom finder detector + edge-fitted grid + AI/RS decode on full-resolution image
+    if (not force_custom) and (deadline is None or time.time() < deadline):
+        try:
+            gray_full = _to_gray(image_bgr)
+            custom_deadline = deadline
+            if deadline is not None and time_budget:
+                custom_deadline = min(deadline, t0 + max(2.5, float(time_budget) * 0.50))
+            ean_res = _try_ean_custom(gray_full, ai_model, custom_deadline, t0, image_bgr=image_bgr)
+            if ean_res is not None and ean_res.ok:
+                ean_res.elapsed = time.time() - t0
+                return ean_res
+            if try_invert and (deadline is None or time.time() < deadline - 1.0):
+                ean_res = _try_ean_custom(255 - gray_full, ai_model, custom_deadline, t0, image_bgr=image_bgr)
+                if ean_res is not None and ean_res.ok:
+                    ean_res.elapsed = time.time() - t0
+                    return ean_res
+        except Exception:
+            pass
+
+    # 1b2) EAN flatten/redraw pipeline (finder-square detector + grid solve + clean redraw)
+    if (not force_custom) and (deadline is None or time.time() < deadline):
+        try:
+            flat_deadline = deadline
+            if deadline is not None:
+                flat_deadline = (deadline - 2.6) if deadline is not None else None
+            flat_res = _try_ean_flatten(image_bgr, flat_deadline, t0)
+            if flat_res is not None and flat_res.ok:
+                flat_res.elapsed = time.time() - t0
+                return flat_res
+            # 1b3) tiny QR in large photos: flatten solver on upscaled high-density crops
+            if deadline is not None and time.time() < deadline - 0.4:
+                fine_flat = _try_fine_flatten(image_bgr, deadline - 0.2, t0)
+                if fine_flat is not None and fine_flat.ok:
+                    fine_flat.elapsed = time.time() - t0
+                    return fine_flat
+        except Exception:
+            pass
+
+    # 1c) remaining slower ZXing variants + flatten/redraw of checksum failures
+    if use_zxing and not force_custom and (deadline is None or time.time() < deadline):
+        res = _zxing_sweep(image_bgr, ai_model=ai_model, deadline=deadline, verbose=verbose, phase='slow')
         if res is not None and res.ok:
             res.elapsed = time.time() - t0
             return res

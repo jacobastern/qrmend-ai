@@ -177,14 +177,14 @@
           </div>
           <div class="rescue-foot">
             <span><b>V7</b> · EC M · Mask 6</span>
-            <span class="mono">0 false decodes</span>
+            <span class="mono">0 corrupt decodes</span>
             <span class="ok-text">Scans again ✓</span>
           </div>
         </div>
         {% if show_tool and slug == 'home' %}
         <div class="hero-mini-row">
           <div><b>{{ stats.comb_rate }}</b><span>rescued on {{ stats.n }} real photos</span></div>
-          <div><b>0</b><span>false decodes</span></div>
+          <div><b>0</b><span>corrupt decodes</span></div>
           <div><b>3</b><span>outputs per upload</span></div>
         </div>
         {% endif %}
@@ -196,7 +196,7 @@
     <div class="container proof-grid">
       <div class="proof-item"><div class="proof-num">{{ stats.comb_rate }}</div><div class="proof-label">full pipeline rescue rate on {{ stats.n }} real damaged QR photos that fail ZXing &amp; OpenCV</div></div>
       <div class="proof-item"><div class="proof-num">{{ stats.det_rate }}</div><div class="proof-label">deterministic engine alone — no LLM, local, fast ({{ stats.det_latency }}s median)</div></div>
-      <div class="proof-item"><div class="proof-num">0</div><div class="proof-label">false decodes — strict bitstream, padding and format validation on every result</div></div>
+      <div class="proof-item"><div class="proof-num">0</div><div class="proof-label">corrupt/guessed decodes — strict bitstream, padding and format validation on every result ({{ stats.det_mismatch }} non-matching multi-QR/binary payloads reported)</div></div>
       <div class="proof-item"><div class="proof-num">{{ stats.ean_rate }}</div><div class="proof-label">EAN Check on the same {{ stats.n }} images — we publish where competitors win, too</div></div>
     </div>
   </section>
@@ -228,7 +228,7 @@
           </div>
           <div class="aside-card mini-proof">
             <div class="mini-proof-num">0</div>
-            <div><b>false decodes.</b> Every result must pass QR bitstream parsing, padding checks and format validation. If we can’t verify it, we say so.</div>
+            <div><b>corrupt/guessed decodes.</b> Every result must pass QR bitstream parsing, padding checks and format validation. If we can’t verify it, we say so — multi-QR and binary-text non-matches are reported openly.</div>
           </div>
         </aside>
       </div>

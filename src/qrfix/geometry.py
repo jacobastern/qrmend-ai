@@ -718,3 +718,28 @@ def homography_from_corners(corners: np.ndarray, N: int):
     dst = np.float32(corners)
     H = cv2.getPerspectiveTransform(src, dst)
     return H
+
+
+def optimize_homography_accuracy(gray: np.ndarray, H: np.ndarray, version: int, maxiter: int = 50):
+    """Refine homography corners by maximizing fixed-pattern classification accuracy (Powell)."""
+    from scipy.optimize import minimize
+    N = 17 + 4 * version
+    vals, core = get_fixed_core(version)
+    c0 = _corners_from_H_local(H, N).astype(np.float64)
+
+    def objective(x):
+        Hc = _H_from_corners_local(x.reshape(4, 2), N)
+        means = sample_module_means_fast(gray, Hc, N)
+        dark = means[core & vals]
+        light = means[core & (~vals)]
+        if dark.size == 0 or light.size == 0:
+            return 1.0
+        thr = 0.5 * (float(np.median(dark)) + float(np.median(light)))
+        acc = float(((means < thr)[core] == vals[core]).mean())
+        sep = float(np.median(light) - np.median(dark)) / 255.0
+        return -(acc + 0.02 * min(sep, 1.0))
+
+    res = minimize(objective, c0.ravel(), method="Powell",
+                   options={"xtol": 0.05, "ftol": 1e-5, "maxiter": maxiter, "maxfev": maxiter * 60})
+    H2 = _H_from_corners_local(res.x.reshape(4, 2), N)
+    return H2, float(-res.fun)
