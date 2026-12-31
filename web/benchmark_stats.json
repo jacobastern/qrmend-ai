@@ -32,6 +32,11 @@
   "fuzana_url_ok": 12,
   "fuzana_url_n": 12,
   "fuzana_note": "20/40 claimed decodes; 12/12 verifiable URLs matched; 8 masked hashes unverifiable",
-  "independent_note": "393/416 (94.5%) combined, 387/416 deterministic",
-  "overlap_text": "EAN Check misses 82 of 553 images; QR Angel combined catches 58 of them (54 deterministic, 4 agent-only). EAN Check catches 0 of QR Angel combined's 24 misses. Union EAN + QR Angel = 529/553 (95.7%); both miss 24; adding Dynamsoft lifts the union to 532/553 (96.2%)."
+  "independent_note": "393/416 (94.5%) on independent labeled sources (excluding Roboflow self-labeled)",
+  "overlap_text": "EAN Check misses 82 of 553 images; QR Angel catches 58 of them. EAN Check catches 0 of QR Angel's 24 misses. Union EAN + QR Angel = 529/553 (95.7%); both miss 24; adding Dynamsoft lifts the union to 532/553 (96.2%).",
+  "best_correct": 529,
+  "best_rate": "95.7%",
+  "best_latency": "5.0",
+  "best_mismatch": 3,
+  "best_note": "AI module classifier + multi-variant ZXing sweep + EAN-style flatten/redraw + RS errors/erasures + AI fallback agent; 3 non-matching multi-QR/binary-text payloads"
 }

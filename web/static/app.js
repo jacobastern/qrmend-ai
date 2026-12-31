@@ -66,8 +66,8 @@
     if (data.used !== undefined && data.redundancy) {
       items[2] = ['Correction', `${data.used} of ${data.redundancy} EC symbols used`];
     }
-    if (data.agent_steps) items.push(['Fallback steps', String(data.agent_steps)]);
-    if (data.agent_cost !== undefined && data.agent_cost !== null) items.push(['Fallback cost', `$${Number(data.agent_cost).toFixed(4)}`]);
+    if (data.agent_steps) items.push(['AI fallback steps', String(data.agent_steps)]);
+    if (data.agent_cost !== undefined && data.agent_cost !== null) items.push(['AI fallback cost', `$${Number(data.agent_cost).toFixed(4)}`]);
     report.innerHTML = items.map(([k, v]) => `<div class="report-item"><div class="report-k">${escapeHtml(k)}</div><div class="report-v mono">${escapeHtml(v)}</div></div>`).join('');
   }
 
@@ -90,7 +90,7 @@
       return;
     }
     lastFile = file;
-    setStatus('Decoding: sweeping image variants, reading modules, correcting Reed–Solomon blocks…');
+    setStatus('Running AI recovery: restoration sweep, AI module classifier, Reed–Solomon correction, AI fallback if needed…');
     resultEl.hidden = true;
     startProgress();
     const origUrl = await readAsDataURL(file);
@@ -103,7 +103,7 @@
       const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
       stopProgress();
       if (!resp.ok || !data.ok) {
-        setStatus(data.error || 'Could not decode this QR code yet. Try cropping closer to the QR code, reducing glare, or uploading a sharper photo.', 'error');
+        setStatus(data.error || 'Could not verify a payload for this QR code. Try cropping closer, reducing glare, or uploading a sharper photo.', 'error');
         return;
       }
       current = data;
@@ -113,7 +113,7 @@
         `EC ${data.ec}`,
         `Mask ${data.mask}`,
         data.method ? `Engine: ${data.method}` : '',
-        data.agent_steps ? `Fallback steps: ${data.agent_steps}` : '',
+        data.agent_steps ? `AI fallback: ${data.agent_steps} steps` : '',
         `${data.elapsed ? Number(data.elapsed).toFixed(2) : elapsed}s`,
       ].filter(Boolean).map(t => `<span class="badge">${escapeHtml(t)}</span>`).join('');
       renderReport({ ...data, elapsed: data.elapsed || Number(elapsed) });
@@ -141,7 +141,7 @@
         openBtn.hidden = true;
       }
       resultEl.hidden = false;
-      setStatus('QR code decoded and verified. Download the repaired photo, clean crop, or fresh QR code.', 'ok');
+      setStatus('QR code recovered and verified. Download the repaired photo, clean crop, or fresh QR code.', 'ok');
       resultEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } catch (e) {
       stopProgress();
