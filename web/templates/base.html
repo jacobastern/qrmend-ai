@@ -63,12 +63,6 @@
       <button class="btn btn-secondary" id="sampleBtn" type="button">Try a sample</button>
     </div>
   </div>
-  <div class="sample-row" aria-label="Sample images">
-    <span class="sample-label">Samples</span>
-    <button class="sample-chip" type="button" data-sample="/static/samples/unnamed.jpg">Scratched sticker</button>
-    <button class="sample-chip" type="button" data-sample="/static/samples/000001.jpg">Faded label</button>
-    <button class="sample-chip" type="button" data-sample="/static/samples/commons_00041.jpg">Blurry photo</button>
-  </div>
   <div class="selection" id="selection" hidden>
     <img class="selection-thumb" id="selectionThumb" alt="Selected QR image preview">
     <div class="selection-info">
@@ -80,9 +74,15 @@
       <button class="btn btn-secondary" id="clearSelectionBtn" type="button">Clear</button>
     </div>
   </div>
+  <div class="sample-row" aria-label="Sample images">
+    <span class="sample-label">Samples</span>
+    <button class="sample-chip" type="button" data-sample="/static/samples/unnamed.jpg">Scratches</button>
+    <button class="sample-chip" type="button" data-sample="/static/samples/000001.jpg">Fade</button>
+    <button class="sample-chip" type="button" data-sample="/static/samples/commons_00041.jpg">Blur</button>
+  </div>
   <label class="consent" for="consentCheckbox">
     <input type="checkbox" id="consentCheckbox" name="allow_improve" value="1">
-    <span>Use this image to improve QR Angel <span class="consent-opt">optional</span></span>
+    <span><span class="consent-opt">Optional</span> Use this image to improve QR Angel</span>
   </label>
   <div class="processing" id="processing" hidden>
     <div class="processing-head">
@@ -141,15 +141,9 @@
   <section class="hero">
     <div class="container hero-grid">
       <div class="hero-main" id="fixer">
-        <p class="kicker">{{ eyebrow }}</p>
         <h1>The <em>best</em> QR code recovery on the internet.</h1>
         <p class="hero-sub">{{ subhead }}</p>
         {{ rescue_tool_main() }}
-        <ul class="hero-meta">
-          <li>Free during launch</li>
-          <li>No sign-up</li>
-          <li>In-memory by default</li>
-        </ul>
       </div>
       <aside class="hero-side" aria-label="Benchmark result and example recovery">
         <section class="bench-panel" aria-label="Benchmark result">
@@ -170,14 +164,13 @@
         <section class="case-study" aria-label="Example recovery">
           <div class="panel-meta">
             <span>Example recovery</span>
-            <span>Scratches</span>
           </div>
           <div class="case-head">
-            <h2>Roborock sticker</h2>
+            <h2>Scratches</h2>
           </div>
           <div class="case-images">
-            <figure><img src="/static/samples/unnamed.jpg" alt="Scratched Roborock QR sticker"><figcaption>Your photo</figcaption></figure>
-            <figure><img src="/static/samples/unnamed_repaired.png" alt="Roborock QR sticker repaired"><figcaption>Repaired photo</figcaption></figure>
+            <figure><img src="/static/samples/unnamed.jpg" alt="Damaged QR code with scratches"><figcaption>Your photo</figcaption></figure>
+            <figure><img src="/static/samples/unnamed_repaired.png" alt="Repaired QR code"><figcaption>Repaired photo</figcaption></figure>
           </div>
         </section>
       </aside>
@@ -194,21 +187,23 @@
       <div class="specimen-grid">
         {% for ex in examples[:4] %}
         <article class="specimen">
+          <div class="specimen-tag">{{ ex.damage }}</div>
           <div class="specimen-flow">
-            <figure class="specimen-input">
+            <figure>
               <img src="{{ ex.original }}" alt="Damaged QR photo" loading="lazy">
               <figcaption>Your photo</figcaption>
             </figure>
-            <div class="specimen-arrow" aria-hidden="true"><span>QR Angel</span><span>→</span></div>
-            <div class="specimen-outputs">
-              <div class="specimen-tag">{{ ex.damage }}</div>
-              <div class="specimen-media">
-                <figure><img src="{{ ex.repaired }}" alt="Repaired QR photo" loading="lazy"><figcaption>Repaired photo</figcaption></figure>
-                <figure><img src="{{ ex.fresh }}" alt="Fresh QR code" loading="lazy"><figcaption>Fresh QR</figcaption></figure>
-              </div>
-              <div class="specimen-content"><span>Recovered content</span><code>{{ ex.display_text }}</code></div>
-            </div>
+            <div class="specimen-arrow" aria-hidden="true">→</div>
+            <figure>
+              <img src="{{ ex.repaired }}" alt="Repaired QR photo" loading="lazy">
+              <figcaption>Repaired photo</figcaption>
+            </figure>
+            <figure>
+              <img src="{{ ex.fresh }}" alt="Fresh QR code" loading="lazy">
+              <figcaption>Fresh QR</figcaption>
+            </figure>
           </div>
+          <div class="specimen-content"><span>Recovered content</span><code>{{ ex.display_text }}</code></div>
         </article>
         {% endfor %}
       </div>
@@ -228,7 +223,6 @@
 {% else %}
   <section class="hero hero-simple">
     <div class="container hero-simple-inner">
-      <p class="kicker">{{ eyebrow }}</p>
       <h1>{{ h1 }}</h1>
       <p class="hero-sub">{{ subhead }}</p>
       <div class="hero-actions">

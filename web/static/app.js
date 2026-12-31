@@ -61,6 +61,7 @@
     pendingFile = null;
     clearPendingUrl();
     if (selectionEl) selectionEl.hidden = true;
+    dropzone.hidden = false;
     if (selectionThumb) selectionThumb.removeAttribute('src');
     fileInput.value = '';
     if (!busy) setStatus('');
@@ -85,9 +86,10 @@
       selectionName.textContent = `${file.name || 'pasted-image'} · ${mb} MB`;
     }
     if (selectionEl) selectionEl.hidden = false;
+    dropzone.hidden = true;
     if (resultEl) resultEl.hidden = true;
     current = null;
-    setStatus('Image ready. Press “Recover QR code” to start.');
+    setStatus('');
   }
 
   function startProgress() {
@@ -180,7 +182,7 @@
 
   async function runSample(path) {
     try {
-      setStatus('Loading example…');
+      setStatus('');
       const resp = await fetch(path);
       const blob = await resp.blob();
       const name = path.split('/').pop() || 'sample.jpg';
