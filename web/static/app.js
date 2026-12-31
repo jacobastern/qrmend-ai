@@ -12,6 +12,7 @@
   const selectionEl = $('selection');
   const selectionThumb = $('selectionThumb');
   const selectionName = $('selectionName');
+  const selectionSize = $('selectionSize');
   const recoverBtn = $('recoverBtn');
   const clearSelectionBtn = $('clearSelectionBtn');
   const consentCheckbox = $('consentCheckbox');
@@ -81,10 +82,8 @@
     clearPendingUrl();
     pendingUrl = URL.createObjectURL(file);
     if (selectionThumb) selectionThumb.src = pendingUrl;
-    if (selectionName) {
-      const mb = (file.size / (1024 * 1024)).toFixed(2);
-      selectionName.textContent = `${file.name || 'pasted-image'} · ${mb} MB`;
-    }
+    if (selectionName) selectionName.textContent = file.name || 'pasted-image';
+    if (selectionSize) selectionSize.textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
     if (selectionEl) selectionEl.hidden = false;
     dropzone.hidden = true;
     if (resultEl) resultEl.hidden = true;

@@ -24,7 +24,7 @@
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/static/favicon.png" type="image/png" sizes="256x256">
   <link rel="apple-touch-icon" href="/static/favicon.png">
-  <link rel="preload" href="/static/fonts/InstrumentSerif-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/Archivo-Variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/IBMPlexSans-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/IBMPlexMono-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/logo.svg" as="image" type="image/svg+xml">
@@ -63,10 +63,10 @@
     </div>
   </div>
   <div class="selection" id="selection" hidden>
-    <img class="selection-thumb" id="selectionThumb" alt="Selected QR image preview">
-    <div class="selection-info">
-      <span class="selection-label">Ready to recover</span>
+    <div class="selection-preview">
+      <img class="selection-thumb" id="selectionThumb" alt="Selected QR image preview">
       <span class="selection-name" id="selectionName"></span>
+      <span class="selection-size" id="selectionSize"></span>
     </div>
     <div class="selection-actions">
       <button class="btn btn-primary" id="recoverBtn" type="button">Recover QR code</button>
@@ -97,10 +97,14 @@
     <div class="result-flow-head">
       <span>Your photo</span><span class="flow-arrow">→</span><span>QR Angel</span><span class="flow-arrow">→</span><span>3 outputs</span>
     </div>
+    <div class="funnel-beam" aria-hidden="true">
+      <span style="--tx: 58%; --ty: 25%;"></span>
+      <span style="--tx: 24%; --ty: 78%;"></span>
+      <span style="--tx: 76%; --ty: 78%;"></span>
+    </div>
     <div class="result-top">
       <figure class="result-input">
         <img id="origImg" alt="Your QR photo">
-        <figcaption>Your photo</figcaption>
       </figure>
       <div class="result-content">
         <div class="result-label-row">
@@ -147,19 +151,28 @@
       <aside class="hero-side" aria-label="Benchmark result and example recovery">
         <section class="bench-panel" id="benchmark" aria-label="Benchmark result">
           <h2 class="bench-title">QR Angel recovers more unscannable codes than any other public tool</h2>
-          <div class="bench-best" role="img" aria-label="QR Angel recovery rate {{ stats.best_rate }}">
-            <div class="bench-best-head">
-              <span class="bench-best-name">QR Angel</span>
-              <strong class="bench-best-val">{{ stats.best_rate }}</strong>
+          <div class="bench-bars" role="img" aria-label="Recovery rates: QR Angel {{ stats.best_rate }}, EAN Check {{ stats.ean_rate }}, Dynamsoft {{ stats.dyn_rate }}, qrfixer.com {{ stats.qrf_rate }}">
+            <div class="bench-bar-row is-best">
+              <span class="bench-bar-name">QR Angel</span>
+              <div class="bench-bar-track"><i style="width: {{ stats.best_rate }}"></i></div>
+              <span class="bench-bar-val">{{ stats.best_rate }}</span>
             </div>
-            <div class="bench-best-track"><i style="width: {{ stats.best_rate }}"></i></div>
-            <div class="bench-best-meta">{{ stats.best_correct }} of {{ stats.n }} recovered</div>
-          </div>
-          <div class="bench-others">
             <p class="bench-others-label">Other tools</p>
-            <div class="other-row"><span class="other-name">EAN Check</span><div class="other-track"><i style="width: {{ stats.ean_rate }}"></i></div><span class="other-val">{{ stats.ean_rate }}</span></div>
-            <div class="other-row"><span class="other-name">Dynamsoft</span><div class="other-track"><i style="width: {{ stats.dyn_rate }}"></i></div><span class="other-val">{{ stats.dyn_rate }}</span></div>
-            <div class="other-row"><span class="other-name">qrfixer.com</span><div class="other-track"><i style="width: {{ stats.qrf_rate }}"></i></div><span class="other-val">{{ stats.qrf_rate }}</span></div>
+            <div class="bench-bar-row">
+              <span class="bench-bar-name">EAN Check</span>
+              <div class="bench-bar-track"><i style="width: {{ stats.ean_rate }}"></i></div>
+              <span class="bench-bar-val">{{ stats.ean_rate }}</span>
+            </div>
+            <div class="bench-bar-row">
+              <span class="bench-bar-name">Dynamsoft</span>
+              <div class="bench-bar-track"><i style="width: {{ stats.dyn_rate }}"></i></div>
+              <span class="bench-bar-val">{{ stats.dyn_rate }}</span>
+            </div>
+            <div class="bench-bar-row">
+              <span class="bench-bar-name">qrfixer.com</span>
+              <div class="bench-bar-track"><i style="width: {{ stats.qrf_rate }}"></i></div>
+              <span class="bench-bar-val">{{ stats.qrf_rate }}</span>
+            </div>
           </div>
           <p class="bench-detail">Benchmark: Out of {{ stats.n }} QR codes that conventional scanners cannot read, QR Angel recovers {{ stats.best_correct }}</p>
           <div class="bench-highlights">
@@ -191,7 +204,6 @@
           <div class="specimen-flow">
             <figure>
               <img src="{{ ex.original }}" alt="Damaged QR photo" loading="lazy">
-              <figcaption>Your photo</figcaption>
             </figure>
             <div class="specimen-arrow" aria-hidden="true">→</div>
             <figure>
@@ -202,6 +214,11 @@
               <img src="{{ ex.fresh }}" alt="Fresh QR code" loading="lazy">
               <figcaption>Fresh QR</figcaption>
             </figure>
+            <div class="funnel-beam" aria-hidden="true">
+              <span style="--tx: 53%; --ty: 39%;"></span>
+              <span style="--tx: 85%; --ty: 39%;"></span>
+              <span style="--tx: 69%; --ty: 86%;"></span>
+            </div>
             <div class="specimen-content"><span>Recovered content</span><code>{{ ex.display_text }}</code></div>
           </div>
         </article>
