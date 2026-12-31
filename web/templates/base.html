@@ -142,10 +142,13 @@
 <main>
 {% if slug == 'home' %}
   <section class="hero">
-    <div class="container hero-grid">
-      <div class="hero-main" id="fixer">
+    <div class="container">
+      <div class="hero-head">
         <h1>{{ h1 }}</h1>
         <p class="hero-sub">{{ subhead }}</p>
+      </div>
+      <div class="hero-grid">
+      <div class="hero-main" id="fixer">
         {{ rescue_tool_main() }}
       </div>
       <aside class="hero-side" aria-label="Benchmark result and example recovery">
@@ -187,15 +190,15 @@
           </div>
         </section>
       </aside>
+      </div>
     </div>
   </section>
 
   <section id="examples" class="section wash">
     <div class="container">
-      <div class="section-head">
-        <p class="section-index">Examples</p>
-        <h2>Real damaged QR codes, recovered.</h2>
-        <p>Every photo flows through QR Angel into three outputs: recovered content, a repaired photo, and a fresh QR code.</p>
+      <div class="section-head split">
+        <h2>Real examples</h2>
+        <p>Every photo becomes three outputs: recovered content, a repaired photo, and a fresh QR code.</p>
       </div>
       <div class="specimen-grid">
         {% for ex in examples[:4] %}
