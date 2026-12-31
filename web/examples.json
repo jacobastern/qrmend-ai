@@ -10,7 +10,7 @@
   {
     "slug": "boofcv_damaged_image010",
     "damage": "Ink blot / smear",
-    "display_text": "Recovered text",
+    "display_text": "amzn.to/socialqr",
     "original": "/static/examples/boofcv_damaged_image010_original.jpg",
     "repaired": "/static/examples/boofcv_damaged_image010_repaired.jpg",
     "fresh": "/static/examples/boofcv_damaged_image010_fresh.png"
@@ -18,7 +18,7 @@
   {
     "slug": "boofcv_damaged_image007",
     "damage": "Blur",
-    "display_text": "Recovered text",
+    "display_text": "amzn.to/socialqr",
     "original": "/static/examples/boofcv_damaged_image007_original.jpg",
     "repaired": "/static/examples/boofcv_damaged_image007_repaired.jpg",
     "fresh": "/static/examples/boofcv_damaged_image007_fresh.png"
