@@ -5,12 +5,12 @@
   const pickBtn = $('pickBtn');
   const sampleBtn = $('sampleBtn');
   const statusEl = $('status');
-  const resultEl = $('result');
-  const processingEl = $('processing');
+  const flowEl = $('flow');
+  const flowSpinner = $('flowSpinner');
+  const flowValidated = $('flowValidated');
   const processingLabel = $('processingLabel');
   const processingTime = $('processingTime');
-  const funnelImg = $('funnelImg');
-  const funnelRepaired = $('funnelRepaired');
+  const processingNote = $('processingNote');
   const selectionEl = $('selection');
   const selectionThumb = $('selectionThumb');
   const selectionName = $('selectionName');
@@ -34,20 +34,10 @@
     statusEl.className = 'tool-status ' + cls;
   }
 
-  function readAsDataURL(file) {
-    return new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(r.result);
-      r.onerror = reject;
-      r.readAsDataURL(file);
-    });
-  }
-
   function setBusy(on) {
     busy = on;
     dropzone.classList.toggle('busy', on);
     if (sampleRow) sampleRow.classList.toggle('busy', on);
-    if (selectionEl) selectionEl.classList.toggle('busy', on);
     [pickBtn, sampleBtn, recoverBtn, clearSelectionBtn].forEach(btn => {
       if (btn) btn.disabled = on;
     });
@@ -60,11 +50,26 @@
     }
   }
 
+  function resetFlowLoading() {
+    if (!flowEl) return;
+    flowEl.classList.remove('is-done');
+    flowEl.querySelectorAll('.flow-loading').forEach(el => { el.hidden = false; });
+    flowEl.querySelectorAll('.flow-populated').forEach(el => { el.hidden = true; });
+    if (flowSpinner) flowSpinner.hidden = false;
+    if (flowValidated) flowValidated.hidden = true;
+    if (processingLabel) processingLabel.textContent = 'Decoding incoming QR code…';
+    if (processingTime) {
+      processingTime.hidden = false;
+      processingTime.textContent = '0.0s';
+    }
+    if (processingNote) processingNote.hidden = false;
+  }
+
   function clearSelection() {
     pendingFile = null;
     clearPendingUrl();
     if (selectionEl) selectionEl.hidden = true;
-    if (processingEl) processingEl.hidden = true;
+    if (flowEl) flowEl.hidden = true;
     dropzone.hidden = false;
     if (selectionThumb) selectionThumb.removeAttribute('src');
     fileInput.value = '';
@@ -88,21 +93,17 @@
     if (selectionName) selectionName.textContent = file.name || 'pasted-image';
     if (selectionSize) selectionSize.textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
     if (selectionEl) selectionEl.hidden = false;
-    if (processingEl) processingEl.hidden = true;
+    if (flowEl) flowEl.hidden = true;
     dropzone.hidden = true;
-    if (resultEl) resultEl.hidden = true;
     current = null;
     setStatus('');
   }
 
   function startProgress() {
-    dropzone.hidden = true;
-    if (selectionEl) selectionEl.hidden = true;
-    if (processingEl) processingEl.hidden = false;
-    if (funnelImg && pendingUrl) funnelImg.src = pendingUrl;
-    if (funnelRepaired && pendingUrl) funnelRepaired.src = pendingUrl;
-    if (processingLabel) processingLabel.textContent = 'Decoding incoming QR code…';
-    if (processingTime) processingTime.textContent = '0.0s';
+    if (flowEl) {
+      resetFlowLoading();
+      flowEl.hidden = false;
+    }
     startTs = performance.now();
     elapsedTimer = setInterval(() => {
       const sec = (performance.now() - startTs) / 1000;
@@ -113,26 +114,32 @@
     }, 100);
   }
 
-  function stopProgress(success) {
+  function finishFlowSuccess() {
     if (elapsedTimer) clearInterval(elapsedTimer);
     elapsedTimer = null;
-    if (processingEl) processingEl.hidden = true;
-    setBusy(false);
-    if (!success) {
-      if (pendingFile) {
-        if (selectionEl) selectionEl.hidden = false;
-        dropzone.hidden = true;
-      } else {
-        if (selectionEl) selectionEl.hidden = true;
-        dropzone.hidden = false;
-      }
+    if (flowEl) {
+      flowEl.classList.add('is-done');
+      flowEl.querySelectorAll('.flow-loading').forEach(el => { el.hidden = true; });
+      flowEl.querySelectorAll('.flow-populated').forEach(el => { el.hidden = false; });
     }
+    if (flowSpinner) flowSpinner.hidden = true;
+    if (flowValidated) flowValidated.hidden = false;
+    if (processingLabel) processingLabel.textContent = 'Recovered';
+    if (processingTime) processingTime.hidden = true;
+    if (processingNote) processingNote.hidden = true;
+    setBusy(false);
+  }
+
+  function failFlow() {
+    if (elapsedTimer) clearInterval(elapsedTimer);
+    elapsedTimer = null;
+    if (flowEl) flowEl.hidden = true;
+    setBusy(false);
   }
 
   function resetResult() {
     current = null;
-    if (resultEl) resultEl.hidden = true;
-    if (processingEl) processingEl.hidden = true;
+    if (flowEl) flowEl.hidden = true;
     if (consentCheckbox) consentCheckbox.checked = false;
     clearSelection();
     setBusy(false);
@@ -144,9 +151,7 @@
     if (!file || busy) return;
     setBusy(true);
     setStatus('');
-    if (resultEl) resultEl.hidden = true;
     startProgress();
-    const origUrl = await readAsDataURL(file);
     const fd = new FormData();
     fd.append('file', file, file.name || 'qr.png');
     if (consentCheckbox && consentCheckbox.checked) fd.append('allow_improve', '1');
@@ -154,25 +159,20 @@
       const resp = await fetch('/api/fix', { method: 'POST', body: fd });
       const data = await resp.json();
       if (!resp.ok || !data.ok) {
-        stopProgress(false);
+        failFlow();
         setStatus(data.error || 'Could not recover this QR code. Try cropping closer, reducing glare, or uploading a sharper photo.', 'error');
         return;
       }
-      stopProgress(true);
       current = data;
       if (consentCheckbox) consentCheckbox.checked = false;
       $('decodedText').textContent = data.text;
-      $('origImg').src = origUrl;
       const setOutput = (imgId, dlId, b64) => {
         const imgEl = $(imgId);
         const dlEl = $(dlId);
-        const card = imgEl.closest('.output-card');
+        if (!imgEl || !dlEl) return;
         if (b64) {
           imgEl.src = 'data:image/png;base64,' + b64;
           dlEl.href = imgEl.src;
-          card.hidden = false;
-        } else {
-          card.hidden = true;
         }
       };
       setOutput('repairedImg', 'dlRepaired', data.repaired_png);
@@ -188,11 +188,11 @@
       } else {
         openBtn.hidden = true;
       }
-      resultEl.hidden = false;
-      setStatus('QR code recovered. Download the repaired photo or fresh QR code.', 'ok');
-      resultEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      finishFlowSuccess();
+      setStatus('');
+      flowEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } catch (e) {
-      stopProgress(false);
+      failFlow();
       setStatus('Network or server error while processing the image. Please try again.', 'error');
     }
   }
@@ -287,7 +287,7 @@
     if (lightboxImg) lightboxImg.removeAttribute('src');
     document.body.style.overflow = '';
   }
-  document.querySelectorAll('.specimen-flow img, .bench-highlight img, .output-card img').forEach(img => {
+  document.querySelectorAll('.specimen-flow img, .bench-highlight img, .flow-card img').forEach(img => {
     img.setAttribute('tabindex', '0');
     img.setAttribute('role', 'button');
     img.addEventListener('click', (e) => { e.stopPropagation(); openLightbox(img); });

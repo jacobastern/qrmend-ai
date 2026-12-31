@@ -85,77 +85,59 @@
       </label>
     </div>
   </div>
-  <div class="processing" id="processing" hidden>
-    <div class="processing-head">
-      <span class="processing-spinner" aria-hidden="true"></span>
-      <span class="processing-label" id="processingLabel">Decoding incoming QR code…</span>
+  <div class="flow" id="flow" hidden>
+    <div class="flow-head">
+      <div class="flow-head-left">
+        <span class="processing-spinner" id="flowSpinner" aria-hidden="true"></span>
+        <span class="processing-label" id="processingLabel">Decoding incoming QR code…</span>
+      </div>
       <span class="processing-time" id="processingTime">0.0s</span>
+      <span class="status-pill ok" id="flowValidated" hidden>Validated</span>
     </div>
-    <div class="funnel-stage" aria-hidden="true">
-      <figure class="funnel-input">
-        <img id="funnelImg" alt="">
-        <figcaption>Input</figcaption>
+    <div class="flow-funnel" aria-hidden="true">
+      <svg viewBox="0 0 600 44" preserveAspectRatio="none">
+        <path d="M300 1 C300 22 100 16 100 43"/>
+        <path d="M300 1 C300 22 300 18 300 43"/>
+        <path d="M300 1 C300 22 500 16 500 43"/>
+      </svg>
+    </div>
+    <div class="flow-grid">
+      <section class="flow-card flow-card-content">
+        <div class="flow-card-head"><span class="label">01 / Recovered content</span></div>
+        <div class="flow-loading skeleton-content" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="flow-populated" id="contentPopulated" hidden>
+          <div class="decoded-text" id="decodedText"></div>
+          <div class="result-actions">
+            <button class="btn btn-sm btn-primary" id="copyBtn" type="button">Copy text</button>
+            <a class="btn btn-sm btn-secondary" id="openLinkBtn" target="_blank" rel="noopener" hidden>Open link</a>
+            <button class="btn btn-sm btn-secondary" id="resetBtn" type="button">Decode another</button>
+          </div>
+          <p class="link-warning">Check links before opening.</p>
+        </div>
+      </section>
+      <figure class="flow-card">
+        <figcaption><span>02</span> Repaired photo</figcaption>
+        <div class="flow-loading flow-placeholder" aria-hidden="true"></div>
+        <div class="flow-populated" id="repairedPopulated" hidden>
+          <img id="repairedImg" alt="Repaired QR photo">
+          <a class="btn btn-sm btn-primary" id="dlRepaired" download="repaired-qr.png">Download PNG</a>
+        </div>
       </figure>
-      <div class="funnel-mid">
-        <svg viewBox="0 0 70 140" preserveAspectRatio="none">
-          <path d="M4 70 C26 70 30 22 66 20"/>
-          <path d="M4 70 C26 70 34 70 66 70"/>
-          <path d="M4 70 C26 70 30 118 66 120"/>
-        </svg>
-      </div>
-      <div class="funnel-outputs">
-        <div class="funnel-tile">
-          <div class="funnel-tile-media skeleton-content"><i></i><i></i><i></i></div>
-          <span>Content</span>
+      <figure class="flow-card">
+        <figcaption><span>03</span> Fresh QR code</figcaption>
+        <div class="flow-loading skeleton-qr" aria-hidden="true"></div>
+        <div class="flow-populated" id="freshPopulated" hidden>
+          <img id="freshImg" alt="Fresh QR code">
+          <div class="btn-row">
+            <a class="btn btn-sm btn-primary" id="dlFresh" download="fresh-qr.png">Download PNG</a>
+            <a class="btn btn-sm btn-secondary" id="dlSvg" download="fresh-qr.svg">Download SVG</a>
+          </div>
         </div>
-        <div class="funnel-tile">
-          <div class="funnel-tile-media"><img id="funnelRepaired" alt=""></div>
-          <span>Repaired</span>
-        </div>
-        <div class="funnel-tile">
-          <div class="funnel-tile-media skeleton-qr"></div>
-          <span>Fresh QR</span>
-        </div>
-      </div>
+      </figure>
     </div>
-    <div class="processing-note">Badly damaged codes can take up to a minute.</div>
+    <div class="processing-note" id="processingNote">Badly damaged codes can take up to a minute.</div>
   </div>
   <div class="tool-status" id="status" role="status" aria-live="polite"></div>
-  <div class="result" id="result" hidden>
-    <div class="result-top">
-      <figure class="result-input">
-        <img id="origImg" alt="Your QR photo">
-      </figure>
-      <div class="result-content">
-        <div class="result-label-row">
-          <span class="label">01 / Recovered content</span>
-          <span class="status-pill ok">Validated</span>
-        </div>
-        <div class="decoded-text" id="decodedText"></div>
-        <div class="result-actions">
-          <button class="btn btn-sm btn-primary" id="copyBtn" type="button">Copy text</button>
-          <a class="btn btn-sm btn-secondary" id="openLinkBtn" target="_blank" rel="noopener" hidden>Open link</a>
-          <button class="btn btn-sm btn-secondary" id="resetBtn" type="button">Decode another</button>
-        </div>
-        <p class="link-warning">Check links before opening.</p>
-      </div>
-    </div>
-    <div class="result-outputs">
-      <figure class="output-card">
-        <figcaption><span>02</span> Repaired photo</figcaption>
-        <img id="repairedImg" alt="Repaired QR photo">
-        <a class="btn btn-sm btn-primary" id="dlRepaired" download="repaired-qr.png">Download PNG</a>
-      </figure>
-      <figure class="output-card">
-        <figcaption><span>03</span> Fresh QR code</figcaption>
-        <img id="freshImg" alt="Fresh QR code">
-        <div class="btn-row">
-          <a class="btn btn-sm btn-primary" id="dlFresh" download="fresh-qr.png">Download PNG</a>
-          <a class="btn btn-sm btn-secondary" id="dlSvg" download="fresh-qr.svg">Download SVG</a>
-        </div>
-      </figure>
-    </div>
-  </div>
 </div>
 {% endmacro %}
 
