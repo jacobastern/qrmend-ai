@@ -152,30 +152,37 @@
           </div>
           <h2 class="bench-title">QR Angel recovered {{ stats.best_correct }} of {{ stats.n }} damaged QR codes.</h2>
           <p class="bench-sub">Photos ordinary scanners could not read. 0 corrupt decodes.</p>
-          <div class="dot-grid" role="img" aria-label="{{ stats.best_correct }} of {{ stats.n }} damaged QR photos recovered; {{ stats.n - stats.best_correct }} missed">
-            {% for i in range(stats.n) %}<span class="dot{% if i >= stats.best_correct %} dot-miss{% endif %}"></span>{% endfor %}
+          <div class="bar-chart" role="img" aria-label="Recovery rates: QR Angel {{ stats.best_rate }}, EAN Check {{ stats.ean_rate }}, Dynamsoft {{ stats.dyn_rate }}, qrfixer.com {{ stats.qrf_rate }}">
+            <div class="bar-col is-best">
+              <span class="bar-val">{{ stats.best_rate }}</span>
+              <div class="bar-track"><div class="bar-fill" style="height: {{ stats.best_rate }}"></div></div>
+              <span class="bar-name">QR Angel</span>
+            </div>
+            <div class="bar-col">
+              <span class="bar-val">{{ stats.ean_rate }}</span>
+              <div class="bar-track"><div class="bar-fill" style="height: {{ stats.ean_rate }}"></div></div>
+              <span class="bar-name">EAN Check</span>
+            </div>
+            <div class="bar-col">
+              <span class="bar-val">{{ stats.dyn_rate }}</span>
+              <div class="bar-track"><div class="bar-fill" style="height: {{ stats.dyn_rate }}"></div></div>
+              <span class="bar-name">Dynamsoft</span>
+            </div>
+            <div class="bar-col">
+              <span class="bar-val">{{ stats.qrf_rate }}</span>
+              <div class="bar-track"><div class="bar-fill" style="height: {{ stats.qrf_rate }}"></div></div>
+              <span class="bar-name">qrfixer.com</span>
+            </div>
           </div>
-          <div class="dot-legend">
-            <span><i class="legend-dot"></i>Recovered <b>{{ stats.best_correct }}</b></span>
-            <span><i class="legend-dot miss"></i>Missed <b>{{ stats.n - stats.best_correct }}</b></span>
-            <span class="dot-pct">{{ stats.best_rate }}</span>
-          </div>
-          <div class="bench-compare">
-            <div class="compare-row"><span>EAN Check</span><i><b style="width: {{ stats.ean_rate }}"></b></i><em>{{ stats.ean_rate }}</em></div>
-            <div class="compare-row"><span>Dynamsoft</span><i><b style="width: {{ stats.dyn_rate }}"></b></i><em>{{ stats.dyn_rate }}</em></div>
-            <div class="compare-row"><span>qrfixer.com</span><i><b style="width: {{ stats.qrf_rate }}"></b></i><em>{{ stats.qrf_rate }}</em></div>
-          </div>
-        </section>
-        <section class="case-study" aria-label="Example recovery">
-          <div class="panel-meta">
-            <span>Example recovery</span>
-          </div>
-          <div class="case-head">
-            <h2>Scratches</h2>
-          </div>
-          <div class="case-images">
-            <figure><img src="/static/samples/unnamed.jpg" alt="Damaged QR code with scratches"><figcaption>Your photo</figcaption></figure>
-            <figure><img src="/static/samples/unnamed_repaired.png" alt="Repaired QR code"><figcaption>Repaired photo</figcaption></figure>
+          <div class="bench-highlights">
+            <figure class="bench-highlight">
+              <img src="/static/bench/hardest_recovered.jpg" alt="Toughest recovered QR code example" loading="lazy">
+              <figcaption><b>Recovered</b><span>All other tools failed</span></figcaption>
+            </figure>
+            <figure class="bench-highlight is-miss">
+              <img src="/static/bench/unrecoverable.jpg" alt="Unrecoverable QR code example" loading="lazy">
+              <figcaption><b>Unrecoverable</b><span>Curved, low-contrast label</span></figcaption>
+            </figure>
           </div>
         </section>
       </aside>
@@ -357,6 +364,10 @@
   </div>
   <div class="container copyright">© 2026 {{ brand }} · QR Code is a registered trademark of DENSO WAVE INCORPORATED.</div>
 </footer>
+<div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Image preview">
+  <button class="lightbox-close" id="lightboxClose" type="button" aria-label="Close preview">Close ×</button>
+  <img id="lightboxImg" alt="">
+</div>
 <script src="/static/app.js"></script>
 </body>
 </html>

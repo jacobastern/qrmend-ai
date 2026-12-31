@@ -252,4 +252,35 @@
     try { await navigator.clipboard.writeText(current.text); setStatus('Copied recovered content to clipboard.', 'ok'); }
     catch { setStatus('Copy failed — select the text manually.', 'error'); }
   });
+
+  // Click-to-zoom lightbox for all zoomable images
+  const lightbox = $('lightbox');
+  const lightboxImg = $('lightboxImg');
+  const lightboxClose = $('lightboxClose');
+  function openLightbox(img) {
+    if (!lightbox || !lightboxImg) return;
+    lightboxImg.src = img.currentSrc || img.src;
+    lightboxImg.alt = img.alt || '';
+    lightbox.hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+  function closeLightbox() {
+    if (!lightbox) return;
+    lightbox.hidden = true;
+    if (lightboxImg) lightboxImg.removeAttribute('src');
+    document.body.style.overflow = '';
+  }
+  document.querySelectorAll('.specimen-flow img, .bench-highlight img, .output-card img').forEach(img => {
+    img.setAttribute('tabindex', '0');
+    img.setAttribute('role', 'button');
+    img.addEventListener('click', (e) => { e.stopPropagation(); openLightbox(img); });
+    img.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLightbox(img); }
+    });
+  });
+  lightbox?.addEventListener('click', (e) => { if (e.target === lightbox) closeLightbox(); });
+  lightboxClose?.addEventListener('click', (e) => { e.stopPropagation(); closeLightbox(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && lightbox && !lightbox.hidden) closeLightbox();
+  });
 })();

@@ -8,12 +8,15 @@ _os.environ.setdefault("MKL_NUM_THREADS", "1")
 
 import base64
 import hashlib
+import html as html_mod
 import io
 import json
 import os
+import secrets
 import sys
 import time
 import uuid
+import zipfile
 from pathlib import Path
 from typing import Optional
 
@@ -38,6 +41,7 @@ STATIC_DIR = ROOT / "web" / "static"
 TEMPLATES_DIR = ROOT / "web" / "templates"
 MODEL_PATH = Path(os.environ.get("QR_AI_MODEL", str(ROOT / "models" / "module_classifier.joblib")))
 OPTIN_DIR = Path(os.environ.get("QR_OPTIN_DIR", str(ROOT / "data" / "optin")))
+OPTIN_TOKEN = os.environ.get("QR_OPTIN_TOKEN", "")
 MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 
 
@@ -527,6 +531,95 @@ async def api_regenerate(payload: dict):
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon_ico():
     return FileResponse(STATIC_DIR / "favicon.png", media_type="image/png")
+
+
+def _optin_authed(token: str) -> bool:
+    return bool(OPTIN_TOKEN) and bool(token) and secrets.compare_digest(token, OPTIN_TOKEN)
+
+
+@app.get("/admin/optin", response_class=HTMLResponse, include_in_schema=False)
+async def admin_optin(token: str = ""):
+    if not _optin_authed(token):
+        raise HTTPException(status_code=404)
+    files = []
+    if OPTIN_DIR.exists():
+        files = sorted(
+            [p for p in OPTIN_DIR.iterdir() if p.is_file() and p.suffix.lower() != ".json"],
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+    cards = []
+    for p in files:
+        meta = {}
+        meta_path = p.with_suffix(".json")
+        if meta_path.exists():
+            try:
+                meta = json.loads(meta_path.read_text())
+            except Exception:
+                meta = {}
+        url = f"/admin/optin/file/{html_mod.escape(p.name)}?token={html_mod.escape(token)}"
+        size_kb = p.stat().st_size / 1024.0
+        uploaded = html_mod.escape(str(meta.get("uploaded_at", "")))
+        original = html_mod.escape(str(meta.get("filename", "")))
+        cards.append(
+            f'<figure class="card"><a href="{url}" target="_blank" rel="noopener">'
+            f'<img src="{url}" alt="" loading="lazy"></a>'
+            f'<figcaption><a href="{url}" target="_blank" rel="noopener">{html_mod.escape(p.name)}</a>'
+            f'<span>{uploaded} · {size_kb:.1f} KB</span><span>{original}</span></figcaption></figure>'
+        )
+    zip_link = f'<a class="zip" href="/admin/optin.zip?token={html_mod.escape(token)}">Download all as ZIP</a>' if files else ""
+    body = "".join(cards) if cards else '<p class="empty">No opted-in images yet.</p>'
+    page = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR Angel — Opt-in images</title>
+<style>
+body{{margin:0;background:#fff;color:#101820;font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;}}
+header{{padding:20px 28px;border-bottom:1px solid #dfe4e6;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;}}
+h1{{margin:0;font-size:18px;font-weight:600;}} header span{{color:#5f6c76;font-size:12px;}}
+a{{color:#0a6f86;text-decoration:none;}} a:hover{{text-decoration:underline;}}
+main{{padding:24px 28px;}}
+.zip{{display:inline-block;margin-bottom:18px;border:1px solid #c2cbd0;padding:8px 12px;font-size:12px;color:#101820;}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px;}}
+.card{{margin:0;border:1px solid #dfe4e6;padding:10px;display:flex;flex-direction:column;gap:8px;}}
+.card img{{width:100%;height:170px;object-fit:contain;background:#f3f5f5;}}
+figcaption{{display:flex;flex-direction:column;gap:2px;font-size:11px;color:#5f6c76;word-break:break-word;}}
+figcaption a{{color:#101820;font-weight:500;}}
+.empty{{color:#5f6c76;font-size:14px;}}
+</style></head><body>
+<header><h1>QR Angel — Opt-in images</h1><span>{len(files)} image{'s' if len(files) != 1 else ''} · stored at {html_mod.escape(str(OPTIN_DIR))}</span></header>
+<main>{zip_link}<div class="grid">{body}</div></main>
+</body></html>"""
+    return HTMLResponse(page)
+
+
+@app.get("/admin/optin/file/{name}", include_in_schema=False)
+async def admin_optin_file(name: str, token: str = ""):
+    if not _optin_authed(token):
+        raise HTTPException(status_code=404)
+    safe = Path(name).name
+    if safe != name or safe.endswith(".json"):
+        raise HTTPException(status_code=404)
+    path = OPTIN_DIR / safe
+    if not path.is_file():
+        raise HTTPException(status_code=404)
+    return FileResponse(path)
+
+
+@app.get("/admin/optin.zip", include_in_schema=False)
+async def admin_optin_zip(token: str = ""):
+    if not _optin_authed(token):
+        raise HTTPException(status_code=404)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        if OPTIN_DIR.exists():
+            for p in sorted(OPTIN_DIR.iterdir()):
+                if p.is_file():
+                    zf.write(p, arcname=p.name)
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="qr-angel-optin.zip"'},
+    )
 
 
 @app.get("/benchmarks", include_in_schema=False)
