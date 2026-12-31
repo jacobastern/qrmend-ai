@@ -19,7 +19,7 @@
   <meta name="twitter:title" content="{{ title }}">
   <meta name="twitter:description" content="{{ meta_description }}">
   <meta name="twitter:image" content="{{ site_url }}/static/og-image.png">
-  <meta name="theme-color" content="#0b1020">
+  <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
   <script type="application/ld+json">{{ jsonld | safe }}</script>
@@ -28,10 +28,7 @@
 <header class="nav">
   <div class="container nav-inner">
     <a class="brand" href="/" aria-label="{{ brand }} home">
-      <img class="brand-logo" src="/static/logo-mark.svg" alt="" width="38" height="38">
-      <span class="brand-text">
-        <span class="brand-name">{{ brand }}</span>
-      </span>
+      <img class="brand-lockup" src="/static/logo.svg" alt="{{ brand }}" height="78">
     </a>
     <nav class="nav-links" aria-label="Main navigation">
       <a href="/#fixer">Fix a QR</a>
@@ -157,6 +154,20 @@
       </div>
       {% endif %}
       <div class="hero-visual">
+      <div class="bench-chart" role="group" aria-label="Benchmark recovery rates on {{ stats.n }} real QR photos">
+        <div class="bench-chart-head">
+          <h3>Benchmark recovery rates</h3>
+          <span>{{ stats.n }} real QR photos that fail ZXing-C++ and OpenCV · 18s budget</span>
+        </div>
+        <div class="bench-chart-rows">
+          <div class="bench-chart-row hl"><span class="bench-label">QR Angel deterministic</span><div class="bench-track"><div class="bench-bar" style="width: {{ stats.det_rate }}"></div></div><span class="bench-val">{{ stats.det_rate }} ({{ stats.det_correct }}/{{ stats.n }})</span></div>
+          <div class="bench-chart-row hl"><span class="bench-label">QR Angel + optional fallback</span><div class="bench-track"><div class="bench-bar alt" style="width: {{ stats.comb_rate }}"></div></div><span class="bench-val">{{ stats.comb_rate }} ({{ stats.comb_correct }}/{{ stats.n }})</span></div>
+          <div class="bench-chart-row"><span class="bench-label">EAN Check</span><div class="bench-track"><div class="bench-bar other" style="width: {{ stats.ean_rate }}"></div></div><span class="bench-val">{{ stats.ean_rate }} ({{ stats.ean_correct }}/{{ stats.n }})</span></div>
+          <div class="bench-chart-row"><span class="bench-label">Dynamsoft</span><div class="bench-track"><div class="bench-bar other" style="width: {{ stats.dyn_rate }}"></div></div><span class="bench-val">{{ stats.dyn_rate }} ({{ stats.dyn_correct }}/{{ stats.n }})</span></div>
+          <div class="bench-chart-row"><span class="bench-label">qrfixer.com</span><div class="bench-track"><div class="bench-bar other" style="width: {{ stats.qrf_rate }}"></div></div><span class="bench-val">{{ stats.qrf_rate }} ({{ stats.qrf_correct }}/{{ stats.n }})</span></div>
+        </div>
+        <p class="bench-chart-note">Fuzana free preview: 20/40 claimed decodes on a stratified 40-image sample; 12/12 verifiable URL truths matched. QR Angel: 0 corrupt decodes; {{ stats.det_mismatch }} non-matching payloads on multi-QR/binary-text images. Full tables and methodology on the <a href="/benchmarks">benchmarks page</a>.</p>
+      </div>
         <div class="rescue-window">
           <div class="rescue-bar">
             <span class="win-dots"><i></i><i></i><i></i></span>
@@ -242,20 +253,6 @@
         <div class="kicker">Examples</div>
         <h2>Example recoveries</h2>
         <p>Each example is a photo from the 553-image benchmark: original, pixel-wise repaired photo, and fresh same-format QR generated from the recovered matrix.</p>
-      </div>
-      <div class="bench-chart" role="group" aria-label="Benchmark recovery rates on {{ stats.n }} real QR photos">
-        <div class="bench-chart-head">
-          <h3>Benchmark recovery rates</h3>
-          <span>{{ stats.n }} real QR photos that fail ZXing-C++ and OpenCV · 18s budget</span>
-        </div>
-        <div class="bench-chart-rows">
-          <div class="bench-chart-row hl"><span class="bench-label">QR Angel deterministic</span><div class="bench-track"><div class="bench-bar" style="width: {{ stats.det_rate }}"></div></div><span class="bench-val">{{ stats.det_rate }} ({{ stats.det_correct }}/{{ stats.n }})</span></div>
-          <div class="bench-chart-row hl"><span class="bench-label">QR Angel + optional fallback</span><div class="bench-track"><div class="bench-bar alt" style="width: {{ stats.comb_rate }}"></div></div><span class="bench-val">{{ stats.comb_rate }} ({{ stats.comb_correct }}/{{ stats.n }})</span></div>
-          <div class="bench-chart-row"><span class="bench-label">EAN Check</span><div class="bench-track"><div class="bench-bar other" style="width: {{ stats.ean_rate }}"></div></div><span class="bench-val">{{ stats.ean_rate }} ({{ stats.ean_correct }}/{{ stats.n }})</span></div>
-          <div class="bench-chart-row"><span class="bench-label">Dynamsoft</span><div class="bench-track"><div class="bench-bar other" style="width: {{ stats.dyn_rate }}"></div></div><span class="bench-val">{{ stats.dyn_rate }} ({{ stats.dyn_correct }}/{{ stats.n }})</span></div>
-          <div class="bench-chart-row"><span class="bench-label">qrfixer.com</span><div class="bench-track"><div class="bench-bar other" style="width: {{ stats.qrf_rate }}"></div></div><span class="bench-val">{{ stats.qrf_rate }} ({{ stats.qrf_correct }}/{{ stats.n }})</span></div>
-        </div>
-        <p class="bench-chart-note">Fuzana free preview: 20/40 claimed decodes on a stratified 40-image sample; 12/12 verifiable URL truths matched. QR Angel: 0 corrupt decodes; {{ stats.det_mismatch }} non-matching payloads on multi-QR/binary-text images. Full tables and methodology on the <a href="/benchmarks">benchmarks page</a>.</p>
       </div>
       <div class="examples-grid">
         {% for ex in examples %}
@@ -605,8 +602,7 @@
   <div class="container footer-grid">
     <div>
       <div class="brand footer-brand">
-        <img class="brand-logo" src="/static/logo-mark.svg" alt="" width="36" height="36">
-        <span class="brand-text"><span class="brand-name">{{ brand }}</span></span>
+        <img class="brand-lockup footer-lockup" src="/static/logo.svg" alt="{{ brand }}">
       </div>
       <p class="footer-note">QR code recovery, pixel-wise photo repair, and fresh same-format QR generation.</p>
     </div>
