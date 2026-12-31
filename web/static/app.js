@@ -50,9 +50,27 @@
     }
   }
 
+  function setFlowIdle() {
+    if (!flowEl) return;
+    flowEl.hidden = false;
+    flowEl.classList.remove('is-done');
+    flowEl.classList.add('is-idle');
+    flowEl.querySelectorAll('.flow-loading').forEach(el => { el.hidden = false; });
+    flowEl.querySelectorAll('.flow-populated').forEach(el => { el.hidden = true; });
+    if (flowSpinner) flowSpinner.hidden = true;
+    if (flowValidated) flowValidated.hidden = true;
+    if (processingLabel) processingLabel.textContent = 'Decoding incoming QR code…';
+    if (processingTime) {
+      processingTime.hidden = false;
+      processingTime.textContent = '0.0s';
+    }
+    if (processingNote) processingNote.hidden = false;
+  }
+
   function resetFlowLoading() {
     if (!flowEl) return;
-    flowEl.classList.remove('is-done');
+    flowEl.hidden = false;
+    flowEl.classList.remove('is-done', 'is-idle');
     flowEl.querySelectorAll('.flow-loading').forEach(el => { el.hidden = false; });
     flowEl.querySelectorAll('.flow-populated').forEach(el => { el.hidden = true; });
     if (flowSpinner) flowSpinner.hidden = false;
@@ -69,7 +87,7 @@
     pendingFile = null;
     clearPendingUrl();
     if (selectionEl) selectionEl.hidden = true;
-    if (flowEl) flowEl.hidden = true;
+    setFlowIdle();
     dropzone.hidden = false;
     if (selectionThumb) selectionThumb.removeAttribute('src');
     fileInput.value = '';
@@ -93,7 +111,7 @@
     if (selectionName) selectionName.textContent = file.name || 'pasted-image';
     if (selectionSize) selectionSize.textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
     if (selectionEl) selectionEl.hidden = false;
-    if (flowEl) flowEl.hidden = true;
+    setFlowIdle();
     dropzone.hidden = true;
     current = null;
     setStatus('');
@@ -118,6 +136,7 @@
     if (elapsedTimer) clearInterval(elapsedTimer);
     elapsedTimer = null;
     if (flowEl) {
+      flowEl.classList.remove('is-idle');
       flowEl.classList.add('is-done');
       flowEl.querySelectorAll('.flow-loading').forEach(el => { el.hidden = true; });
       flowEl.querySelectorAll('.flow-populated').forEach(el => { el.hidden = false; });
@@ -133,13 +152,13 @@
   function failFlow() {
     if (elapsedTimer) clearInterval(elapsedTimer);
     elapsedTimer = null;
-    if (flowEl) flowEl.hidden = true;
+    setFlowIdle();
     setBusy(false);
   }
 
   function resetResult() {
     current = null;
-    if (flowEl) flowEl.hidden = true;
+    setFlowIdle();
     if (consentCheckbox) consentCheckbox.checked = false;
     clearSelection();
     setBusy(false);
@@ -287,7 +306,7 @@
     if (lightboxImg) lightboxImg.removeAttribute('src');
     document.body.style.overflow = '';
   }
-  document.querySelectorAll('.specimen-flow img, .bench-highlight img, .flow-card img').forEach(img => {
+  document.querySelectorAll('.specimen-flow img, .bench-highlight img, .flow-card img, #selectionThumb').forEach(img => {
     img.setAttribute('tabindex', '0');
     img.setAttribute('role', 'button');
     img.addEventListener('click', (e) => { e.stopPropagation(); openLightbox(img); });
@@ -300,4 +319,6 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && lightbox && !lightbox.hidden) closeLightbox();
   });
+
+  setFlowIdle();
 })();

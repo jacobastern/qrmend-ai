@@ -1,5 +1,21 @@
 [
   {
+    "slug": "roboflow_1359",
+    "damage": "Skew / reflection",
+    "display_text": "28 Weeks Later is back on DVD September 10th http://www.28weekslaterdvd.co.uk/infected/",
+    "original": "/static/examples/roboflow_1359_original.jpg",
+    "repaired": "/static/examples/roboflow_1359_repaired.jpg",
+    "fresh": "/static/examples/roboflow_1359_fresh.png"
+  },
+  {
+    "slug": "commons_commons_03463",
+    "damage": "Tear / print",
+    "display_text": "https://myqrcode.mobi/a102c91e",
+    "original": "/static/examples/commons_commons_03463_original.jpg",
+    "repaired": "/static/examples/commons_commons_03463_repaired.jpg",
+    "fresh": "/static/examples/commons_commons_03463_fresh.png"
+  },
+  {
     "slug": "commons_commons_01132",
     "damage": "Obstruction / reflection",
     "display_text": "http://www.leavehomesafe.gov.hk",
@@ -8,27 +24,11 @@
     "fresh": "/static/examples/commons_commons_01132_fresh.png"
   },
   {
-    "slug": "commons_commons_00933",
-    "damage": "Weathering / distance",
-    "display_text": "https://de.wikipedia.org/wiki/Gew%C3%B6hnlicher_Spindelstrauch",
-    "original": "/static/examples/commons_commons_00933_original.jpg",
-    "repaired": "/static/examples/commons_commons_00933_repaired.jpg",
-    "fresh": "/static/examples/commons_commons_00933_fresh.png"
-  },
-  {
-    "slug": "commons_commons_00398",
-    "damage": "Small / glare",
-    "display_text": "http://www.jedburgh.org.uk/history",
-    "original": "/static/examples/commons_commons_00398_original.jpg",
-    "repaired": "/static/examples/commons_commons_00398_repaired.jpg",
-    "fresh": "/static/examples/commons_commons_00398_fresh.png"
-  },
-  {
-    "slug": "commons_commons_01678",
-    "damage": "Distance / angle",
-    "display_text": "http://bit.ly/eQfC5y?r=qr",
-    "original": "/static/examples/commons_commons_01678_original.jpg",
-    "repaired": "/static/examples/commons_commons_01678_repaired.jpg",
-    "fresh": "/static/examples/commons_commons_01678_fresh.png"
+    "slug": "commons_commons_00461",
+    "damage": "Distance / low light",
+    "display_text": "https://www.facebook.com/Cat.MoMo.0w0/",
+    "original": "/static/examples/commons_commons_00461_original.jpg",
+    "repaired": "/static/examples/commons_commons_00461_repaired.jpg",
+    "fresh": "/static/examples/commons_commons_00461_fresh.png"
   }
 ]

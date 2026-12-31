@@ -37,11 +37,13 @@
     <a class="brand" href="/" aria-label="{{ brand }} home">
       <img class="brand-logo" src="/static/logo.svg" alt="{{ brand }}" width="277" height="76">
     </a>
-    <nav class="site-nav" aria-label="Main navigation">
-      <a href="/api-docs">API</a>
-    </nav>
-    <div class="header-cta">
-      <a class="btn btn-primary btn-sm" href="/#fixer">Decode a QR</a>
+    <div class="header-right">
+      <nav class="site-nav" aria-label="Main navigation">
+        <a href="/api-docs">API</a>
+      </nav>
+      <div class="header-cta">
+        <a class="btn btn-primary btn-sm" href="/#fixer">Recover a QR</a>
+      </div>
     </div>
   </div>
 </header>
@@ -83,10 +85,10 @@
       </label>
     </div>
   </div>
-  <div class="flow" id="flow" hidden>
+  <div class="flow is-idle" id="flow">
     <div class="flow-head">
       <div class="flow-head-left">
-        <span class="processing-spinner" id="flowSpinner" aria-hidden="true"></span>
+        <span class="processing-spinner" id="flowSpinner" aria-hidden="true" hidden></span>
         <span class="processing-label" id="processingLabel">Decoding incoming QR code…</span>
       </div>
       <span class="processing-time" id="processingTime">0.0s</span>
@@ -196,7 +198,7 @@
 
   <section id="examples" class="section wash">
     <div class="container">
-      <div class="section-head split">
+      <div class="section-head">
         <h2>Real examples</h2>
         <p>Every photo becomes three outputs: recovered content, a repaired photo, and a fresh QR code.</p>
       </div>
@@ -225,16 +227,6 @@
     </div>
   </section>
 
-  <section class="cta-band">
-    <div class="container cta-inner">
-      <div>
-        <p class="cta-kicker">QR Angel</p>
-        <h2>Recover a QR code others cannot read.</h2>
-        <p>Upload a damaged QR photo to get the recovered content, a repaired photo, and a fresh QR code.</p>
-      </div>
-      <a class="btn btn-light btn-lg" href="#fixer">Decode a QR code</a>
-    </div>
-  </section>
 {% else %}
   <section class="hero hero-simple">
     <div class="container hero-simple-inner">
@@ -334,16 +326,6 @@
   </section>
   {% endif %}
 
-  <section class="cta-band">
-    <div class="container cta-inner">
-      <div>
-        <p class="cta-kicker">QR Angel</p>
-        <h2>Recover a QR code others cannot read.</h2>
-        <p>Upload a damaged QR photo to get the recovered content, a repaired photo, and a fresh QR code.</p>
-      </div>
-      <a class="btn btn-light btn-lg" href="{{ '#fixer' if show_tool else '/#fixer' }}">Decode a QR code</a>
-    </div>
-  </section>
 {% endif %}
 </main>
 
