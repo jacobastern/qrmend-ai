@@ -1,74 +1,34 @@
 [
   {
-    "slug": "roborock",
-    "damage": "Scratches",
-    "display_text": "https://cn.roborock.com/downloadApp?isWx=1&mac=vacuum-a72_miapDFB1",
-    "original": "/static/examples/roborock_original.jpg",
-    "repaired": "/static/examples/roborock_repaired.jpg",
-    "fresh": "/static/examples/roborock_fresh.png"
-  },
-  {
-    "slug": "boofcv_damaged_image010",
-    "damage": "Ink blot / smear",
-    "display_text": "amzn.to/socialqr",
-    "original": "/static/examples/boofcv_damaged_image010_original.jpg",
-    "repaired": "/static/examples/boofcv_damaged_image010_repaired.jpg",
-    "fresh": "/static/examples/boofcv_damaged_image010_fresh.png"
-  },
-  {
-    "slug": "roboflow_0427",
-    "damage": "Blur",
-    "display_text": "GH69-28945C",
-    "original": "/static/examples/roboflow_0427_original.jpg",
-    "repaired": "/static/examples/roboflow_0427_repaired.jpg",
-    "fresh": "/static/examples/roboflow_0427_fresh.png"
-  },
-  {
-    "slug": "commons_commons_01179",
-    "damage": "Glare / low contrast",
-    "display_text": "https://forms.gle/2TnDzbzQecenwMRT9",
-    "original": "/static/examples/commons_commons_01179_original.jpg",
-    "repaired": "/static/examples/commons_commons_01179_repaired.jpg",
-    "fresh": "/static/examples/commons_commons_01179_fresh.png"
-  },
-  {
-    "slug": "commons_commons_00024",
-    "damage": "Fade / angle",
-    "display_text": "http://en.qrwp.org/Gekko_gecko",
-    "original": "/static/examples/commons_commons_00024_original.jpg",
-    "repaired": "/static/examples/commons_commons_00024_repaired.jpg",
-    "fresh": "/static/examples/commons_commons_00024_fresh.png"
-  },
-  {
-    "slug": "commons_commons_00559",
-    "damage": "Wear / fade",
-    "display_text": "http://www.ebblab.nl/kerk",
-    "original": "/static/examples/commons_commons_00559_original.jpg",
-    "repaired": "/static/examples/commons_commons_00559_repaired.jpg",
-    "fresh": "/static/examples/commons_commons_00559_fresh.png"
-  },
-  {
-    "slug": "commons_commons_02892",
-    "damage": "Overprint / reflection",
-    "display_text": "XXIV\r\n\u042f\u043d\u0442\u0430\u0440\u044c \u043d\u0430 \u0442\u0440\u0443\u0431\u043a\u0430\u0445 \u0426\u0430\u0440\u0435\u0433\u0440\u0430\u0434\u0430,\r\n\u0424\u0430\u0440\u0444\u043e\u0440 \u0438 \u0431\u0440\u043e\u043d\u0437\u0430 \u043d\u0430 \u0441\u0442\u043e\u043b\u0435,\r\n\u0418, \u0447\u0443\u0432\u0441\u0442\u0432 \u0438\u0437\u043d\u0435\u0436\u0435\u043d\u043d\u044b\u0445 \u043e\u0442\u0440\u0430\u0434\u2026",
-    "original": "/static/examples/commons_commons_02892_original.jpg",
-    "repaired": "/static/examples/commons_commons_02892_repaired.jpg",
-    "fresh": "/static/examples/commons_commons_02892_fresh.png"
-  },
-  {
-    "slug": "boofcv_damaged_image040",
-    "damage": "Scuff / crease",
-    "display_text": "http://pepsico.info/49070k",
-    "original": "/static/examples/boofcv_damaged_image040_original.jpg",
-    "repaired": "/static/examples/boofcv_damaged_image040_repaired.jpg",
-    "fresh": "/static/examples/boofcv_damaged_image040_fresh.png"
+    "slug": "commons_commons_01132",
+    "damage": "Obstruction / reflection",
+    "display_text": "http://www.leavehomesafe.gov.hk",
+    "original": "/static/examples/commons_commons_01132_original.jpg",
+    "repaired": "/static/examples/commons_commons_01132_repaired.jpg",
+    "fresh": "/static/examples/commons_commons_01132_fresh.png"
   },
   {
     "slug": "commons_commons_00933",
-    "damage": "Weathering / blur",
+    "damage": "Weathering / distance",
     "display_text": "https://de.wikipedia.org/wiki/Gew%C3%B6hnlicher_Spindelstrauch",
     "original": "/static/examples/commons_commons_00933_original.jpg",
     "repaired": "/static/examples/commons_commons_00933_repaired.jpg",
     "fresh": "/static/examples/commons_commons_00933_fresh.png"
+  },
+  {
+    "slug": "commons_commons_00398",
+    "damage": "Small / glare",
+    "display_text": "http://www.jedburgh.org.uk/history",
+    "original": "/static/examples/commons_commons_00398_original.jpg",
+    "repaired": "/static/examples/commons_commons_00398_repaired.jpg",
+    "fresh": "/static/examples/commons_commons_00398_fresh.png"
+  },
+  {
+    "slug": "commons_commons_01678",
+    "damage": "Distance / angle",
+    "display_text": "http://bit.ly/eQfC5y?r=qr",
+    "original": "/static/examples/commons_commons_01678_original.jpg",
+    "repaired": "/static/examples/commons_commons_01678_repaired.jpg",
+    "fresh": "/static/examples/commons_commons_01678_fresh.png"
   }
 ]

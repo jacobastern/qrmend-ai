@@ -117,11 +117,11 @@ def base_jsonld(page_url, faqs=None):
 PAGES = {
     "/": {
         "slug": "home", "show_tool": True,
-        "title": "QR Angel — The Best QR Code Recovery Service Online",
-        "meta_description": f"The best QR code recovery service on the internet. QR Angel recovered {BENCH['best_correct']} of {BENCH['n']} damaged QR photos that ordinary scanners reject. Recover the content, repair the photo, and get a fresh QR code.",
-        "h1": "The best QR code recovery on the internet.",
+        "title": "QR Angel — Free, benchmark-validated QR repair",
+        "meta_description": "Free, benchmark-validated QR repair. Agentic AI and computer vision for QR repair — recover the content, repair the photo, and get a fresh QR code.",
+        "h1": "Free, benchmark-validated QR repair",
         "eyebrow": "AI QR recovery",
-        "subhead": f"QR Angel recovered {BENCH['best_correct']} of {BENCH['n']} damaged QR photos that ordinary scanners reject. Upload yours to recover the content, repair the photo, and get a fresh QR code.",
+        "subhead": "Agentic AI and computer vision for QR repair",
         "points": [],
         "content_blocks": [],
     },
