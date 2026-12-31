@@ -241,12 +241,23 @@ PAGES = {
         "meta_description": "QR Angel API for recovering damaged QR codes.",
         "h1": "QR Angel API",
         "eyebrow": "Developer API",
-        "subhead": "Programmatic access to QR Angel recovery.",
+        "subhead": "Programmatic access to QR Angel recovery: recover the content, repair the photo, and generate a fresh QR code.",
         "points": [],
         "content_blocks": [
-            {"type": "h2", "text": "Fix a QR code"},
-            {"type": "p", "text": "POST /api/fix with multipart form field file (and optional allow_improve=1) returns JSON with the recovered text, QR format, and PNG/SVG outputs."},
+            {"type": "h2", "text": "Base URL"},
+            {"type": "p", "text": f"{SITE_URL.rstrip('/')} · JSON responses · no API key required during launch"},
+            {"type": "h2", "text": "POST /api/fix"},
+            {"type": "p", "text": "Upload a QR image as multipart form field file. Optional allow_improve=1 opts the image into service improvement. Returns the recovered content and base64 PNG/SVG outputs."},
             {"type": "html", "html": f"<pre><code>curl -F file=@qr.jpg {SITE_URL.rstrip('/')}/api/fix</code></pre>"},
+            {"type": "p", "text": "Response fields: ok, text, version, ec, mask, method, elapsed, repaired_png, fresh_png, fresh_svg."},
+            {"type": "h2", "text": "POST /api/decode"},
+            {"type": "p", "text": "Upload a QR image as multipart form field file. Returns the recovered text and QR format metadata without image outputs."},
+            {"type": "h2", "text": "POST /api/regenerate"},
+            {"type": "p", "text": "Send JSON with text, optional version, ec, mask, box_size and format (png or svg). Returns a fresh QR code."},
+            {"type": "html", "html": f"<pre><code>curl -X POST {SITE_URL.rstrip('/')}/api/regenerate -H 'Content-Type: application/json' -d '{{\"text\":\"https://example.com\",\"format\":\"svg\"}}'</code></pre>"},
+            {"type": "h2", "text": "GET /api/health"},
+            {"type": "p", "text": "Returns service status and AI availability."},
+            {"type": "p", "text": "Interactive OpenAPI docs: /docs · OpenAPI schema: /openapi.json"},
         ],
     },
 }
@@ -625,6 +636,11 @@ async def admin_optin_zip(token: str = ""):
 @app.get("/benchmarks", include_in_schema=False)
 async def benchmarks_redirect():
     return RedirectResponse(url="/#benchmark", status_code=301)
+
+
+@app.get("/api", include_in_schema=False)
+async def api_redirect():
+    return RedirectResponse(url="/api-docs", status_code=301)
 
 
 @app.get("/{full_path:path}", response_class=HTMLResponse, include_in_schema=False)

@@ -146,34 +146,22 @@
       </div>
       <aside class="hero-side" aria-label="Benchmark result and example recovery">
         <section class="bench-panel" id="benchmark" aria-label="Benchmark result">
-          <div class="panel-meta">
-            <span>Benchmark</span>
-            <span>{{ stats.n }} damaged photos</span>
+          <h2 class="bench-title">QR Angel recovers more unscannable codes than any other public tool</h2>
+          <div class="bench-best" role="img" aria-label="QR Angel recovery rate {{ stats.best_rate }}">
+            <div class="bench-best-head">
+              <span class="bench-best-name">QR Angel</span>
+              <strong class="bench-best-val">{{ stats.best_rate }}</strong>
+            </div>
+            <div class="bench-best-track"><i style="width: {{ stats.best_rate }}"></i></div>
+            <div class="bench-best-meta">{{ stats.best_correct }} of {{ stats.n }} recovered</div>
           </div>
-          <h2 class="bench-title">QR Angel recovered {{ stats.best_correct }} of {{ stats.n }} damaged QR codes.</h2>
-          <p class="bench-sub">Photos ordinary scanners could not read. 0 corrupt decodes.</p>
-          <div class="bar-chart" role="img" aria-label="Recovery rates: QR Angel {{ stats.best_rate }}, EAN Check {{ stats.ean_rate }}, Dynamsoft {{ stats.dyn_rate }}, qrfixer.com {{ stats.qrf_rate }}">
-            <div class="bar-col is-best">
-              <span class="bar-val">{{ stats.best_rate }}</span>
-              <div class="bar-track"><div class="bar-fill" style="height: {{ stats.best_rate }}"></div></div>
-              <span class="bar-name">QR Angel</span>
-            </div>
-            <div class="bar-col">
-              <span class="bar-val">{{ stats.ean_rate }}</span>
-              <div class="bar-track"><div class="bar-fill" style="height: {{ stats.ean_rate }}"></div></div>
-              <span class="bar-name">EAN Check</span>
-            </div>
-            <div class="bar-col">
-              <span class="bar-val">{{ stats.dyn_rate }}</span>
-              <div class="bar-track"><div class="bar-fill" style="height: {{ stats.dyn_rate }}"></div></div>
-              <span class="bar-name">Dynamsoft</span>
-            </div>
-            <div class="bar-col">
-              <span class="bar-val">{{ stats.qrf_rate }}</span>
-              <div class="bar-track"><div class="bar-fill" style="height: {{ stats.qrf_rate }}"></div></div>
-              <span class="bar-name">qrfixer.com</span>
-            </div>
+          <div class="bench-others">
+            <p class="bench-others-label">Other tools</p>
+            <div class="other-row"><span class="other-name">EAN Check</span><div class="other-track"><i style="width: {{ stats.ean_rate }}"></i></div><span class="other-val">{{ stats.ean_rate }}</span></div>
+            <div class="other-row"><span class="other-name">Dynamsoft</span><div class="other-track"><i style="width: {{ stats.dyn_rate }}"></i></div><span class="other-val">{{ stats.dyn_rate }}</span></div>
+            <div class="other-row"><span class="other-name">qrfixer.com</span><div class="other-track"><i style="width: {{ stats.qrf_rate }}"></i></div><span class="other-val">{{ stats.qrf_rate }}</span></div>
           </div>
+          <p class="bench-detail">Benchmark: Out of {{ stats.n }} QR codes that conventional scanners cannot read, QR Angel recovers {{ stats.best_correct }}</p>
           <div class="bench-highlights">
             <figure class="bench-highlight">
               <img src="/static/bench/hardest_recovered.jpg" alt="Toughest recovered QR code example" loading="lazy">
@@ -283,14 +271,14 @@
           <a class="btn btn-secondary" href="mailto:hello@qr-angel.net?subject=QR%20Angel%20Pro%20waitlist">Join Pro waitlist</a>
         </div>
         <div class="price-card">
-          <span class="tag">API · coming soon</span>
-          <div class="price">Custom</div>
+          <span class="tag">API · available now</span>
+          <div class="price">Free<span> during launch</span></div>
           <ul>
             <li>REST API access</li>
-            <li>Batch endpoints</li>
-            <li>Usage dashboard and webhooks</li>
+            <li>Recovered content, repaired photo and fresh QR</li>
+            <li>PNG and SVG outputs</li>
           </ul>
-          <a class="btn btn-secondary" href="mailto:hello@qr-angel.net?subject=QR%20Angel%20API">Talk to us</a>
+          <a class="btn btn-secondary" href="/api-docs">Read API docs</a>
         </div>
       </div>
     </div>
@@ -356,7 +344,11 @@
       <a href="/#fixer">Decoder</a>
       <a href="/#examples">Examples</a>
       <a href="/pricing">Pricing</a>
+      <a href="/api-docs">API</a>
       <a href="/blog/how-to-fix-damaged-qr-code">Guide</a>
+      <a href="https://play.google.com/store/apps/details?id=com.qrangel.net" target="_blank" rel="noopener">Google Play</a>
+      <a href="https://www.reddit.com/user/qr-angel/" target="_blank" rel="noopener">Reddit @qr-angel</a>
+      <a href="https://twitter.com/qrangelai" target="_blank" rel="noopener">Twitter @qrangelai</a>
       <a href="/privacy">Privacy</a>
       <a href="/terms">Terms</a>
       <a href="mailto:hello@qr-angel.net">Contact</a>
