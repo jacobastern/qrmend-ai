@@ -22,6 +22,8 @@
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/static/favicon.png" type="image/png" sizes="256x256">
+  <link rel="preload" href="/static/fonts/InstrumentSerif-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/IBMPlexSans-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
   <script type="application/ld+json">{{ jsonld | safe }}</script>
 </head>
@@ -29,7 +31,7 @@
 <header class="site-header">
   <div class="container header-inner">
     <a class="brand" href="/" aria-label="{{ brand }} home">
-      <img class="brand-logo" src="/static/logo.svg" alt="{{ brand }}" height="72">
+      <img class="brand-logo" src="/static/logo.svg" alt="{{ brand }}" height="76">
     </a>
     <nav class="site-nav" aria-label="Main navigation">
       <a href="/#fixer">Decoder</a>
@@ -50,7 +52,7 @@
   <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload a QR code image">
     <input type="file" id="fileInput" accept="image/*" hidden>
     <div class="dz-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
     </div>
     <div class="dz-title">Drop a QR image here, or choose a file</div>
     <div class="dz-sub">PNG, JPG or WEBP · up to 12 MB · paste with Ctrl+V</div>
@@ -68,10 +70,10 @@
     <button class="sample-chip" type="button" data-sample="/static/samples/commons_00041.jpg">Blurry photo</button>
   </div>
   <div class="progress-steps" id="progressSteps" hidden aria-hidden="true">
-    <div class="pstep" data-step="0"><span>1</span>Sweeping restorations</div>
-    <div class="pstep" data-step="1"><span>2</span>AI module classification</div>
-    <div class="pstep" data-step="2"><span>3</span>Reed–Solomon recovery</div>
-    <div class="pstep" data-step="3"><span>4</span>Repair &amp; verify</div>
+    <div class="pstep" data-step="0"><span>01</span>Restoration sweep</div>
+    <div class="pstep" data-step="1"><span>02</span>AI module classifier</div>
+    <div class="pstep" data-step="2"><span>03</span>Reed–Solomon recovery</div>
+    <div class="pstep" data-step="3"><span>04</span>Repair &amp; verify</div>
   </div>
   <div class="tool-status" id="status" role="status" aria-live="polite"></div>
   <div class="result" id="result" hidden>
@@ -123,8 +125,8 @@
   <section class="hero">
     <div class="container hero-grid">
       <div class="hero-main" id="fixer">
-        <p class="hero-label">{{ eyebrow }}</p>
-        <h1>{{ h1 }}</h1>
+        <p class="kicker">{{ eyebrow }}</p>
+        <h1>The <em>best</em> QR code recovery on the internet.</h1>
         <p class="hero-sub">{{ subhead }}</p>
         {{ rescue_tool_main() }}
         <ul class="hero-meta">
@@ -135,26 +137,33 @@
       </div>
       <aside class="hero-side" aria-label="Benchmark result and example recovery">
         <section class="bench-panel" aria-label="Benchmark result">
+          <div class="panel-meta">
+            <span>Benchmark</span>
+            <span>{{ stats.n }} damaged photos · Dec 2026</span>
+          </div>
           <h2 class="bench-title">QR Angel recovered {{ stats.best_correct }} of {{ stats.n }} damaged QR codes.</h2>
-          <p class="bench-sub">{{ stats.n }} real photos that fail ZXing-C++ and OpenCV · {{ stats.best_rate }} recovery · 0 corrupt decodes</p>
+          <p class="bench-sub">Every photo fails ZXing-C++ and OpenCV. {{ stats.best_rate }} recovery · 0 corrupt decodes.</p>
           <div class="bench-rows">
             <div class="bench-row is-best"><span class="bench-label">QR Angel</span><div class="bench-track"><div class="bench-fill" style="width: {{ stats.best_rate }}"></div></div><span class="bench-val">{{ stats.best_rate }} · {{ stats.best_correct }}/{{ stats.n }}</span></div>
             <div class="bench-row"><span class="bench-label">EAN Check</span><div class="bench-track"><div class="bench-fill other" style="width: {{ stats.ean_rate }}"></div></div><span class="bench-val">{{ stats.ean_rate }} · {{ stats.ean_correct }}/{{ stats.n }}</span></div>
             <div class="bench-row"><span class="bench-label">Dynamsoft</span><div class="bench-track"><div class="bench-fill other" style="width: {{ stats.dyn_rate }}"></div></div><span class="bench-val">{{ stats.dyn_rate }} · {{ stats.dyn_correct }}/{{ stats.n }}</span></div>
             <div class="bench-row"><span class="bench-label">qrfixer.com</span><div class="bench-track"><div class="bench-fill other" style="width: {{ stats.qrf_rate }}"></div></div><span class="bench-val">{{ stats.qrf_rate }} · {{ stats.qrf_correct }}/{{ stats.n }}</span></div>
           </div>
-          <p class="bench-note">QR Angel combines the AI module classifier, Reed–Solomon errors and erasures, and the AI fallback agent. {{ stats.best_mismatch }} non-matching payloads on multi-QR/binary-text images. <a href="/benchmarks">Full methodology</a></p>
+          <p class="bench-note">AI module classifier, Reed–Solomon erasures and AI fallback agent. {{ stats.best_mismatch }} non-matching payloads on multi-QR/binary-text images. <a href="/benchmarks">Full methodology</a></p>
         </section>
         <section class="case-study" aria-label="Example recovery">
+          <div class="panel-meta">
+            <span>Example recovery</span>
+            <span>V7 · EC M · Mask 6</span>
+          </div>
           <div class="case-head">
-            <span class="case-label">Example recovery</span>
             <h2>Roborock sticker</h2>
           </div>
           <div class="case-images">
             <figure><img src="/static/samples/unnamed.jpg" alt="Scratched Roborock QR sticker before repair"><figcaption>Damaged input</figcaption></figure>
             <figure><img src="/static/samples/unnamed_repaired.png" alt="Roborock QR sticker repaired pixel by pixel"><figcaption>Pixel-wise repaired</figcaption></figure>
           </div>
-          <p class="case-meta">Version 7 · EC M · Mask 6 · Scans after repair</p>
+          <p class="case-report">zxing_flatten:unsharp_strong+flatten+rs(ai_classifier) · scans after repair</p>
         </section>
       </aside>
     </div>
@@ -162,62 +171,70 @@
 
   <section class="section">
     <div class="container">
-      <div class="section-head">
-        <p class="section-label">Why QR Angel</p>
-        <h2>Traditional scanners stop where QR Angel's AI begins.</h2>
-        <p>Conventional QR tools apply one filter, threshold the image, and make a hard decision for every module. When damage crosses that threshold, they fail. QR Angel adds AI at the two points where traditional pipelines break — module reading and unrecoverable failures — and backs every result with strict QR validation.</p>
-      </div>
-      <div class="compare-grid">
-        <div class="compare-col">
-          <h3>Traditional QR tools</h3>
-          <ul>
-            <li>One threshold or contrast filter applied to the whole image</li>
-            <li>Hard-decision module reads; uncertain bits are guessed or dropped</li>
-            <li>Fails once damage exceeds Reed–Solomon correction capacity</li>
-            <li>Decode only — no photo repair or format-preserving regeneration</li>
-            <li>Single-call vision models can invent plausible but unverified payloads</li>
-          </ul>
+      <div class="section-head split">
+        <div>
+          <p class="section-index">01 / Differentiation</p>
+          <h2>Traditional scanners make a hard decision for every module.</h2>
         </div>
-        <div class="compare-col compare-best">
-          <h3>QR Angel</h3>
-          <ul>
-            <li><strong>AI module classifier</strong> scores every module from intensity, texture, scratch and gradient cues</li>
-            <li>Uncertain codewords become Reed–Solomon erasures, expanding correction capacity beyond hard-decision decoding</li>
-            <li><strong>AI fallback agent</strong> works in a sandbox with crop, rotate, upscale and threshold tools when local recovery fails</li>
-            <li>Pixel-wise photo repair and fresh same-format QR generation in the original version, EC level and mask</li>
-            <li>Strict validation: bitstream parsing, padding, format and matrix checks on every accepted payload</li>
-          </ul>
+        <p>Conventional QR tools apply one filter, threshold the image, and guess every module the same way. When damage crosses that threshold, they fail. QR Angel adds AI where the traditional pipeline breaks — module reading and unrecoverable failures — and verifies every payload against the QR specification.</p>
+      </div>
+      <div class="ledger">
+        <div class="ledger-head">
+          <span>Traditional QR tools</span>
+          <span>QR Angel</span>
+        </div>
+        <div class="ledger-row">
+          <p>One threshold or contrast filter applied to the whole image</p>
+          <p><strong>AI module classifier</strong> scores every module from intensity, texture, scratch and gradient cues</p>
+        </div>
+        <div class="ledger-row">
+          <p>Hard-decision module reads; uncertain bits are guessed or dropped</p>
+          <p>Uncertain codewords become <strong>Reed–Solomon erasures</strong>, expanding correction capacity beyond hard-decision decoding</p>
+        </div>
+        <div class="ledger-row">
+          <p>Fails once damage exceeds Reed–Solomon correction capacity</p>
+          <p><strong>AI fallback agent</strong> works in a sandbox with crop, rotate, upscale and threshold tools when local recovery fails</p>
+        </div>
+        <div class="ledger-row">
+          <p>Decode only — no photo repair or format-preserving regeneration</p>
+          <p>Pixel-wise photo repair and fresh same-format QR generation in the original version, EC level and mask</p>
+        </div>
+        <div class="ledger-row">
+          <p>Single-call vision models can invent plausible but unverified payloads</p>
+          <p>Strict validation: bitstream parsing, padding, format and matrix checks on every accepted payload</p>
         </div>
       </div>
     </div>
   </section>
 
-  <section id="examples" class="section tint">
+  <section id="examples" class="section wash">
     <div class="container">
-      <div class="section-head">
-        <p class="section-label">Recoveries</p>
-        <h2>Real damaged QR codes, recovered.</h2>
-        <p>Each example is a real benchmark photo: original, pixel-wise repaired, and a fresh QR generated in the same version, EC level and mask.</p>
+      <div class="section-head split">
+        <div>
+          <p class="section-index">02 / Recoveries</p>
+          <h2>Real damaged QR codes, recovered.</h2>
+        </div>
+        <p>Each specimen is a real benchmark photo: original, pixel-wise repaired, and a fresh QR generated in the same version, EC level and mask.</p>
       </div>
-      <div class="examples-grid">
+      <div class="specimen-grid">
         {% for ex in examples[:3] %}
-        <article class="example-card">
-          <div class="example-media">
+        <article class="specimen">
+          <div class="specimen-media">
             <figure><img src="{{ ex.original }}" alt="Damaged QR: {{ ex.title }}" loading="lazy"><figcaption>Original</figcaption></figure>
             <figure><img src="{{ ex.repaired }}" alt="Pixel-wise repaired: {{ ex.title }}" loading="lazy"><figcaption>Repaired</figcaption></figure>
             <figure class="fresh-thumb"><img src="{{ ex.fresh }}" alt="Fresh QR code: {{ ex.title }}" loading="lazy"><figcaption>Fresh</figcaption></figure>
           </div>
-          <div class="example-body">
-            <div class="example-head">
+          <div class="specimen-body">
+            <div class="specimen-head">
               <h3>{{ ex.title }}</h3>
-              <span class="damage-tag">{{ ex.damage }}</span>
+              <span class="specimen-tag">{{ ex.damage }}</span>
             </div>
-            <div class="example-payload">{{ ex.display_text }}</div>
-            <div class="example-meta">
+            <div class="specimen-payload">{{ ex.display_text }}</div>
+            <div class="specimen-meta">
               <span>V{{ ex.version }} · EC {{ ex.ec }} · Mask {{ ex.mask }}</span>
               <span>{{ ex.engine }}</span>
             </div>
-            <div class="example-foot">
+            <div class="specimen-foot">
               <span class="credit">{{ ex.credit }}</span>
               <button class="try-example" type="button" data-sample="{{ ex.sample }}">Try this example</button>
             </div>
@@ -225,45 +242,49 @@
         </article>
         {% endfor %}
       </div>
-      <p class="section-link"><a href="/benchmarks">See the full benchmark and third-party comparisons →</a></p>
+      <p class="section-link"><a href="/benchmarks">See the full benchmark and methodology →</a></p>
     </div>
   </section>
 
   <section id="how-it-works" class="section">
     <div class="container">
-      <div class="section-head">
-        <p class="section-label">Technology</p>
-        <h2>AI recovery, built on strict QR validation.</h2>
+      <div class="section-head split">
+        <div>
+          <p class="section-index">03 / How it works</p>
+          <h2>AI recovery, built on strict QR validation.</h2>
+        </div>
         <p>QR Angel pairs a trained AI module classifier and an AI fallback agent with a complete QR-spec decoder, so difficult recoveries are still verified before they are returned.</p>
       </div>
-      <div class="steps-grid">
-        <article class="step">
-          <div class="step-num">01</div>
+      <div class="process-rail">
+        <article class="process-step">
+          <span class="step-index">01</span>
           <h3>Multi-variant preprocessing</h3>
           <p>The image is normalized, sharpened, locally flattened, thresholded and deblurred across a sweep of restorations before decoding.</p>
         </article>
-        <article class="step">
-          <div class="step-num">02</div>
+        <article class="process-step">
+          <span class="step-index">02</span>
           <h3>AI module classification</h3>
           <p>A trained AI module classifier scores every module from intensity, texture, scratch and gradient cues. Uncertain codewords are marked as erasures instead of hard guesses.</p>
         </article>
-        <article class="step">
-          <div class="step-num">03</div>
+        <article class="process-step">
+          <span class="step-index">03</span>
           <h3>Reed–Solomon + AI fallback</h3>
           <p>Errors-and-erasures decoding expands correction capacity. If local recovery fails, an AI fallback agent works in a sandbox with crop, rotate, upscale and threshold tools.</p>
         </article>
-        <article class="step">
-          <div class="step-num">04</div>
+        <article class="process-step">
+          <span class="step-index">04</span>
           <h3>Repair + regeneration</h3>
           <p>The recovered matrix drives pixel-wise photo repair, a clean QR crop, and a fresh QR in the original version, EC level and mask — exported as PNG and SVG.</p>
         </article>
       </div>
+      <p class="spec-note">VALIDATION / bitstream parsing · padding · format consistency · matrix checks — accepted only when all pass</p>
     </div>
   </section>
 
   <section class="cta-band">
     <div class="container cta-inner">
       <div>
+        <p class="cta-kicker">QR Angel</p>
         <h2>Recover a QR code others cannot read.</h2>
         <p>Upload a damaged QR photo to get the validated payload, a pixel-wise repaired image, and a fresh same-format QR.</p>
       </div>
@@ -273,7 +294,7 @@
 {% else %}
   <section class="hero hero-simple">
     <div class="container hero-simple-inner">
-      <p class="hero-label">{{ eyebrow }}</p>
+      <p class="kicker">{{ eyebrow }}</p>
       <h1>{{ h1 }}</h1>
       <p class="hero-sub">{{ subhead }}</p>
       {% if points %}
@@ -289,10 +310,10 @@
   </section>
 
   {% if show_tool %}
-  <section id="fixer" class="section tint tool-section">
+  <section id="fixer" class="section wash tool-section">
     <div class="container">
       <div class="section-head left">
-        <p class="section-label">AI QR decoder</p>
+        <p class="section-index">AI QR decoder</p>
         <h2>Upload a QR code image</h2>
         <p>Handles scratched, torn, faded, stained, glared, curved and blurry QR codes with the AI module classifier, Reed–Solomon errors and erasures, and the AI fallback agent.</p>
       </div>
@@ -327,7 +348,7 @@
   <section class="section">
     <div class="container">
       <div class="section-head left">
-        <p class="section-label">Results</p>
+        <p class="section-index">Results</p>
         <h2>Same 553 photos. Same ground truth.</h2>
         <p>Every image fails ZXing-C++ (QR-only) and OpenCV QRCodeDetector on its ground-truth payload. All systems were tested on the same images; non-matching payloads are reported for every system.</p>
       </div>
@@ -354,10 +375,10 @@
     </div>
   </section>
 
-  <section class="section tint">
+  <section class="section wash">
     <div class="container">
       <div class="section-head left">
-        <p class="section-label">Dataset</p>
+        <p class="section-index">Dataset</p>
         <h2>Real photos from the benchmark.</h2>
         <p>Signs, plaques, labels, screens, curved surfaces, glare, blur and wear; all images fail ZXing-C++ and OpenCV.</p>
       </div>
@@ -419,6 +440,7 @@
         {% elif block['type'] == 'p' %}<p>{{ block['text'] }}</p>
         {% elif block['type'] == 'ul' %}<ul>{% for li in block['items'] %}<li>{{ li }}</li>{% endfor %}</ul>
         {% elif block['type'] == 'steps' %}<ol class="steps">{% for li in block['items'] %}<li>{{ li }}</li>{% endfor %}</ol>
+        {% elif block['type'] == 'html' %}{{ block['html'] | safe }}
         {% endif %}
       {% endfor %}
     </div>
@@ -426,10 +448,10 @@
   {% endif %}
 
   {% if show_faq %}
-  <section class="section tint">
+  <section class="section wash">
     <div class="container narrow">
       <div class="section-head left">
-        <p class="section-label">FAQ</p>
+        <p class="section-index">FAQ</p>
         <h2>Frequently asked questions</h2>
       </div>
       <div class="faq">
@@ -447,6 +469,7 @@
   <section class="cta-band">
     <div class="container cta-inner">
       <div>
+        <p class="cta-kicker">QR Angel</p>
         <h2>Recover a QR code others cannot read.</h2>
         <p>Upload a damaged QR photo to get the validated payload, a pixel-wise repaired image, and a fresh same-format QR.</p>
       </div>

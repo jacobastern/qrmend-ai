@@ -122,7 +122,7 @@ def base_jsonld(page_url, faqs=None):
     data = [
         {"@context": "https://schema.org", "@type": "SoftwareApplication",
          "name": BRAND, "applicationCategory": "UtilitiesApplication",
-         "operatingSystem": "Web, iOS, Android",
+         "operatingSystem": "Web, Android",
          "description": "AI-powered QR code recovery service that decodes damaged QR codes, repairs the original photo pixel by pixel, and regenerates a fresh QR in the same format.",
          "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
          "url": page_url},
@@ -140,8 +140,8 @@ PAGES = {
         "title": "QR Angel — The Best QR Code Recovery Service Online | AI QR Repair",
         "meta_description": "The best QR code recovery service on the internet. AI-powered recovery for damaged, scratched, faded or blurry QR codes, plus pixel-wise photo repair and fresh same-format QR generation.",
         "h1": "The best QR code recovery on the internet.",
-        "eyebrow": "Premium AI QR recovery",
-        "subhead": "Traditional scanners give up when damage exceeds a simple threshold. QR Angel is a premium AI recovery service: an AI module classifier, Reed–Solomon erasure decoding and an AI fallback agent recover codes they reject — then repair the original photo and regenerate a fresh QR in the same format.",
+        "eyebrow": "AI QR recovery",
+        "subhead": f"{BENCH['best_correct']} of {BENCH['n']} damaged QR photos recovered — images ZXing-C++ and OpenCV reject. AI module classification, Reed–Solomon erasures and a sandboxed AI fallback agent recover the payload, then repair the photo and regenerate the QR in its original format.",
         "points": [
             f"QR Angel recovered {BENCH['best_correct']}/{BENCH['n']} ({BENCH['best_rate']}) damaged QR photos that fail ZXing-C++ and OpenCV, with 0 corrupt decodes",
             "AI module classifier and AI fallback agent for codes traditional tools cannot read",
@@ -312,6 +312,60 @@ PAGES = {
         ],
         "faqs": FAQS,
     },
+    "/privacy": {
+        "slug": "privacy", "show_tool": False, "show_faq": False,
+        "title": "Privacy Policy — QR Angel",
+        "meta_description": "How QR Angel handles uploaded QR images: processed in memory, not stored, and when the optional AI fallback sends an image to DeepInfra.",
+        "h1": "Privacy Policy",
+        "eyebrow": "Legal",
+        "subhead": "How QR Angel handles uploaded images and account data.",
+        "points": [],
+        "content_blocks": [
+            {"type": "h2", "text": "Images and QR data"},
+            {"type": "p", "text": f"{BRAND} processes uploaded QR images in memory solely to decode, repair and regenerate the QR code. Uploaded images are not stored, sold or shared. We do not require an account for the free tool."},
+            {"type": "p", "text": "If the local AI pipeline cannot recover a code and the AI fallback is enabled, the image may be sent to DeepInfra for processing with DeepSeek V4.1 Flash. That processing is used only to attempt recovery; we do not store the image or use it for training. When the fallback runs, the result indicates it."},
+            {"type": "h2", "text": "Accounts and billing"},
+            {"type": "p", "text": "If you create an account or purchase a plan, billing is handled by our payment processor and we store only the minimum account information needed to provide the service."},
+            {"type": "h2", "text": "Contact"},
+            {"type": "p", "text": "Questions about this policy can be sent to hello@qr-angel.net."},
+        ],
+    },
+    "/terms": {
+        "slug": "terms", "show_tool": False, "show_faq": False,
+        "title": "Terms of Service — QR Angel",
+        "meta_description": "Terms of service for QR Angel: recovery succeeds when enough QR structure and error-correction capacity remain, and you must have the right to access uploaded data.",
+        "h1": "Terms of Service",
+        "eyebrow": "Legal",
+        "subhead": "The terms that apply when you use QR Angel.",
+        "points": [],
+        "content_blocks": [
+            {"type": "h2", "text": "Service"},
+            {"type": "p", "text": f"{BRAND} is provided as-is. QR recovery succeeds only when sufficient QR structure and error-correction capacity remain; we do not guarantee recovery of every damaged code. You are responsible for having the right to access the data encoded in images you upload."},
+            {"type": "h2", "text": "Trademarks"},
+            {"type": "p", "text": f"QR Code is a registered trademark of DENSO WAVE INCORPORATED. {BRAND} is not affiliated with or endorsed by DENSO WAVE."},
+        ],
+    },
+    "/api-docs": {
+        "slug": "api-docs", "show_tool": False, "show_faq": False,
+        "title": "API — QR Angel",
+        "meta_description": "QR Angel API: POST /api/fix for validated payload recovery, pixel-wise repair and same-format QR regeneration; /api/decode for metadata only.",
+        "h1": "QR Angel API",
+        "eyebrow": "Developer API",
+        "subhead": "Programmatic access to the same AI recovery pipeline used by the web decoder.",
+        "points": [],
+        "content_blocks": [
+            {"type": "h2", "text": "Endpoints"},
+            {"type": "p", "text": "POST /api/fix (multipart form field file) returns JSON with recovered text, QR format and base64 PNG/SVG outputs. POST /api/decode returns decoded metadata only. POST /api/regenerate with JSON {\"text\": \"...\", \"version\": 7, \"ec\": \"M\", \"mask\": 6} returns a fresh QR."},
+            {"type": "html", "html": f"<pre><code>curl -F file=@qr.jpg {SITE_URL.rstrip('/')}/api/fix</code></pre>"},
+            {"type": "h2", "text": "Response fields"},
+            {"type": "ul", "items": [
+                "ok, text: validation status and recovered payload",
+                "version, ec, mask: QR format recovered from the original symbol",
+                "method, used, redundancy, elapsed: decode engine and correction report",
+                "repaired_png, clean_qr_png, fresh_png, fresh_svg: downloadable outputs",
+            ]},
+        ],
+    },
 }
 
 
@@ -342,38 +396,6 @@ for _path in list(PAGES.keys()):
             return render_page(request, p)
         return _route
     app.add_api_route(_path, _make_route(_path), methods=["GET"], name=f"page_{PAGES[_path]['slug']}")
-
-
-@app.get("/privacy", response_class=HTMLResponse)
-async def privacy():
-    body = f"""<html><head><title>Privacy — {BRAND}</title><link rel='stylesheet' href='/static/style.css'></head>
-    <body><main class='container narrow prose' style='padding:60px 0'><h1>Privacy Policy</h1>
-    <p>{BRAND} processes uploaded QR images in memory solely to decode, repair and regenerate the QR code. Uploaded images are not stored, sold or shared. We do not require an account for the free tool.</p>
-    <p>If the local AI pipeline cannot recover a code and the AI fallback is enabled, the image may be sent to DeepInfra for processing with DeepSeek V4.1 Flash. That processing is used only to attempt recovery; we do not store the image or use it for training. When the fallback runs, the result indicates it.</p>
-    <p>If you create an account or purchase a plan, billing is handled by our payment processor and we store only the minimum account information needed to provide the service.</p>
-    <p><a href='/'>← Back to {BRAND}</a></p></main></body></html>"""
-    return HTMLResponse(body)
-
-
-@app.get("/terms", response_class=HTMLResponse)
-async def terms():
-    body = f"""<html><head><title>Terms — {BRAND}</title><link rel='stylesheet' href='/static/style.css'></head>
-    <body><main class='container narrow prose' style='padding:60px 0'><h1>Terms of Service</h1>
-    <p>{BRAND} is provided as-is. QR recovery succeeds only when sufficient QR structure and error-correction capacity remain; we do not guarantee recovery of every damaged code. You are responsible for having the right to access the data encoded in images you upload.</p>
-    <p>QR Code is a registered trademark of DENSO WAVE INCORPORATED. {BRAND} is not affiliated with or endorsed by DENSO WAVE.</p>
-    <p><a href='/'>← Back to {BRAND}</a></p></main></body></html>"""
-    return HTMLResponse(body)
-
-
-@app.get("/api-docs", response_class=HTMLResponse)
-async def api_docs():
-    body = f"""<html><head><title>API — {BRAND}</title><link rel='stylesheet' href='/static/style.css'></head>
-    <body><main class='container narrow prose' style='padding:60px 0'><h1>{BRAND} API</h1>
-    <p>POST <code>/api/fix</code> (multipart form field <code>file</code>) returns JSON with recovered text, QR format and base64 PNG/SVG outputs.</p>
-    <p>POST <code>/api/decode</code> returns decoded metadata only. POST <code>/api/regenerate</code> with JSON <code>{{"text": "...", "version": 7, "ec": "M", "mask": 6}}</code> returns a fresh QR.</p>
-    <p>Example: <code>curl -F file=@qr.jpg {SITE_URL.rstrip('/')}/api/fix</code></p>
-    <p><a href='/'>← Back to {BRAND}</a></p></main></body></html>"""
-    return HTMLResponse(body)
 
 
 @app.get("/robots.txt", response_class=PlainTextResponse)
