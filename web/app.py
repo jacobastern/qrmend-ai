@@ -22,7 +22,7 @@ cv2.setNumThreads(1)
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -158,16 +158,6 @@ PAGES = {
         "h1": "AI QR code fixer",
         "eyebrow": "AI recovery",
         "subhead": "Upload a damaged QR code. QR Angel uses AI to recover the content, repair the photo, and generate a fresh QR code.",
-        "points": [],
-        "content_blocks": [],
-    },
-    "/benchmarks": {
-        "slug": "benchmarks", "show_tool": False,
-        "title": "Benchmark — QR Angel",
-        "meta_description": f"QR Angel recovered {BENCH['best_correct']} of {BENCH['n']} real damaged QR photos that standard scanners could not read, with zero corrupt decodes.",
-        "h1": "Benchmark results",
-        "eyebrow": f"{BENCH['n']} real damaged QR photos",
-        "subhead": f"QR Angel recovered {BENCH['best_correct']} of {BENCH['n']} damaged QR photos that standard scanners could not read — {BENCH['best_rate']} recovery with zero corrupt decodes.",
         "points": [],
         "content_blocks": [],
     },
@@ -537,6 +527,11 @@ async def api_regenerate(payload: dict):
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon_ico():
     return FileResponse(STATIC_DIR / "favicon.png", media_type="image/png")
+
+
+@app.get("/benchmarks", include_in_schema=False)
+async def benchmarks_redirect():
+    return RedirectResponse(url="/#benchmark", status_code=301)
 
 
 @app.get("/{full_path:path}", response_class=HTMLResponse, include_in_schema=False)

@@ -40,7 +40,6 @@
     <nav class="site-nav" aria-label="Main navigation">
       <a href="/#fixer">Decoder</a>
       <a href="/#examples">Examples</a>
-      <a href="/benchmarks">Benchmark</a>
       <a href="/pricing">Pricing</a>
     </nav>
     <div class="header-cta">
@@ -146,20 +145,26 @@
         {{ rescue_tool_main() }}
       </div>
       <aside class="hero-side" aria-label="Benchmark result and example recovery">
-        <section class="bench-panel" aria-label="Benchmark result">
+        <section class="bench-panel" id="benchmark" aria-label="Benchmark result">
           <div class="panel-meta">
             <span>Benchmark</span>
             <span>{{ stats.n }} damaged photos</span>
           </div>
           <h2 class="bench-title">QR Angel recovered {{ stats.best_correct }} of {{ stats.n }} damaged QR codes.</h2>
-          <p class="bench-sub">Photos ordinary scanners could not read. {{ stats.best_rate }} recovery · 0 corrupt decodes.</p>
-          <div class="bench-rows">
-            <div class="bench-row is-best"><span class="bench-label">QR Angel</span><div class="bench-track"><div class="bench-fill" style="width: {{ stats.best_rate }}"></div></div><span class="bench-val">{{ stats.best_rate }} · {{ stats.best_correct }}/{{ stats.n }}</span></div>
-            <div class="bench-row"><span class="bench-label">EAN Check</span><div class="bench-track"><div class="bench-fill other" style="width: {{ stats.ean_rate }}"></div></div><span class="bench-val">{{ stats.ean_rate }} · {{ stats.ean_correct }}/{{ stats.n }}</span></div>
-            <div class="bench-row"><span class="bench-label">Dynamsoft</span><div class="bench-track"><div class="bench-fill other" style="width: {{ stats.dyn_rate }}"></div></div><span class="bench-val">{{ stats.dyn_rate }} · {{ stats.dyn_correct }}/{{ stats.n }}</span></div>
-            <div class="bench-row"><span class="bench-label">qrfixer.com</span><div class="bench-track"><div class="bench-fill other" style="width: {{ stats.qrf_rate }}"></div></div><span class="bench-val">{{ stats.qrf_rate }} · {{ stats.qrf_correct }}/{{ stats.n }}</span></div>
+          <p class="bench-sub">Photos ordinary scanners could not read. 0 corrupt decodes.</p>
+          <div class="dot-grid" role="img" aria-label="{{ stats.best_correct }} of {{ stats.n }} damaged QR photos recovered; {{ stats.n - stats.best_correct }} missed">
+            {% for i in range(stats.n) %}<span class="dot{% if i >= stats.best_correct %} dot-miss{% endif %}"></span>{% endfor %}
           </div>
-          <p class="bench-note"><a href="/benchmarks">View benchmark →</a></p>
+          <div class="dot-legend">
+            <span><i class="legend-dot"></i>Recovered <b>{{ stats.best_correct }}</b></span>
+            <span><i class="legend-dot miss"></i>Missed <b>{{ stats.n - stats.best_correct }}</b></span>
+            <span class="dot-pct">{{ stats.best_rate }}</span>
+          </div>
+          <div class="bench-compare">
+            <div class="compare-row"><span>EAN Check</span><i><b style="width: {{ stats.ean_rate }}"></b></i><em>{{ stats.ean_rate }}</em></div>
+            <div class="compare-row"><span>Dynamsoft</span><i><b style="width: {{ stats.dyn_rate }}"></b></i><em>{{ stats.dyn_rate }}</em></div>
+            <div class="compare-row"><span>qrfixer.com</span><i><b style="width: {{ stats.qrf_rate }}"></b></i><em>{{ stats.qrf_rate }}</em></div>
+          </div>
         </section>
         <section class="case-study" aria-label="Example recovery">
           <div class="panel-meta">
@@ -227,7 +232,6 @@
       <p class="hero-sub">{{ subhead }}</p>
       <div class="hero-actions">
         <a class="btn btn-primary btn-lg" href="{{ '#fixer' if show_tool else '/#fixer' }}">Decode a QR code</a>
-        {% if slug != 'benchmarks' %}<a class="btn btn-secondary btn-lg" href="/benchmarks">View benchmark</a>{% endif %}
       </div>
     </div>
   </section>
@@ -242,25 +246,6 @@
       <div class="tool-layout single">
         {{ rescue_tool_main() }}
       </div>
-    </div>
-  </section>
-  {% endif %}
-
-  {% if slug == 'benchmarks' %}
-  <section class="section">
-    <div class="container">
-      <div class="table-wrap">
-        <table class="bench-table">
-          <thead><tr><th>System</th><th>Recovered</th><th>Rate</th></tr></thead>
-          <tbody>
-            <tr class="best-row"><td><strong>QR Angel</strong></td><td><strong>{{ stats.best_correct }} / {{ stats.n }}</strong></td><td><strong>{{ stats.best_rate }}</strong></td></tr>
-            <tr><td>EAN Check</td><td>{{ stats.ean_correct }} / {{ stats.n }}</td><td>{{ stats.ean_rate }}</td></tr>
-            <tr><td>Dynamsoft</td><td>{{ stats.dyn_correct }} / {{ stats.n }}</td><td>{{ stats.dyn_rate }}</td></tr>
-            <tr><td>qrfixer.com</td><td>{{ stats.qrf_correct }} / {{ stats.n }}</td><td>{{ stats.qrf_rate }}</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="table-note">{{ stats.n }} real damaged QR photos that standard scanners could not read. QR Angel recovered {{ stats.best_correct }} with zero corrupt decodes.</p>
     </div>
   </section>
   {% endif %}
@@ -363,7 +348,6 @@
     <nav class="footer-nav" aria-label="Footer">
       <a href="/#fixer">Decoder</a>
       <a href="/#examples">Examples</a>
-      <a href="/benchmarks">Benchmark</a>
       <a href="/pricing">Pricing</a>
       <a href="/blog/how-to-fix-damaged-qr-code">Guide</a>
       <a href="/privacy">Privacy</a>
