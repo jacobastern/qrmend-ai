@@ -575,7 +575,7 @@ p { margin: 0; }
 .specimen-arrow { display: flex; align-items: center; justify-content: center; padding-bottom: 18px; color: var(--accent); font-size: 16px; line-height: 1; }
 .specimen-content { min-width: 0; }
 .specimen-content span { display: block; font-size: 8px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 2px; }
-.specimen-content code { display: block; font-family: var(--mono); font-size: 9.5px; color: var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.specimen-content code { display: block; font-family: var(--mono); font-size: 9.5px; line-height: 1.45; color: var(--body); white-space: normal; overflow: visible; text-overflow: clip; word-break: break-word; }
 
 /* Non-home tool layout */
 .tool-section { border-top: none; padding: 64px 0; }
