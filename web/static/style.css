@@ -411,14 +411,22 @@ p { margin: 0; }
 .panel img { border: 1px solid var(--line); background: #fff; width: 100%; height: auto; max-height: 300px; object-fit: contain; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
 
-/* Hero side: benchmark + case study */
-.hero-side { display: grid; gap: 16px; min-width: 0; }
-.bench-panel, .case-study {
+/* Hero side: benchmark + case study in one specimen sheet */
+.hero-side {
+  display: grid;
+  gap: 0;
+  min-width: 0;
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius);
+}
+.bench-panel, .case-study {
+  background: transparent;
+  border: none;
+  border-radius: 0;
   padding: 20px;
 }
+.case-study { border-top: 1px solid var(--line); }
 .panel-meta {
   display: flex;
   justify-content: space-between;
@@ -703,6 +711,7 @@ p { margin: 0; }
   .process-step:nth-child(3) { padding-left: 0; }
 }
 @media (max-width: 940px) {
+  .site-header { position: static; }
   .header-inner {
     height: auto;
     padding: 10px 0 8px;
@@ -765,6 +774,10 @@ p { margin: 0; }
   .process-step:last-child { border-bottom: none; }
   .cta-inner { align-items: flex-start; }
   .footer-grid { grid-template-columns: 1fr; gap: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 @media (max-width: 520px) {
   .brand-logo { height: 46px; }
