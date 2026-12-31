@@ -6,7 +6,6 @@
   const sampleBtn = $('sampleBtn');
   const statusEl = $('status');
   const resultEl = $('result');
-  const progressEl = $('progressSteps');
   const processingEl = $('processing');
   const processingLabel = $('processingLabel');
   const processingTime = $('processingTime');
@@ -22,7 +21,6 @@
   let current = null;
   let pendingFile = null;
   let pendingUrl = null;
-  let stepTimer = null;
   let elapsedTimer = null;
   let startTs = 0;
   let busy = false;
@@ -40,10 +38,6 @@
       r.onerror = reject;
       r.readAsDataURL(file);
     });
-  }
-
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
   function setBusy(on) {
@@ -98,67 +92,29 @@
 
   function startProgress() {
     if (processingEl) processingEl.hidden = false;
-    if (progressEl) progressEl.hidden = false;
-    if (processingLabel) processingLabel.textContent = 'Running AI recovery…';
+    if (processingLabel) processingLabel.textContent = 'Recovering your QR code…';
     if (processingTime) processingTime.textContent = '0.0s';
-    const steps = progressEl ? [...progressEl.querySelectorAll('.pstep')] : [];
-    steps.forEach(s => { s.classList.remove('active', 'done'); });
-    let i = 0;
-    if (steps[0]) steps[0].classList.add('active');
     startTs = performance.now();
-    stepTimer = setInterval(() => {
-      if (!steps.length) return;
-      if (i < steps.length) {
-        steps[i].classList.remove('active');
-        steps[i].classList.add('done');
-      }
-      i = Math.min(i + 1, steps.length - 1);
-      if (i < steps.length) steps[i].classList.add('active');
-    }, 1100);
     elapsedTimer = setInterval(() => {
       const sec = (performance.now() - startTs) / 1000;
       if (processingTime) processingTime.textContent = `${sec.toFixed(1)}s`;
-      if (sec >= 20 && processingLabel && processingLabel.textContent !== 'AI fallback agent working…') {
-        processingLabel.textContent = 'AI fallback agent working…';
-        setStatus('Local recovery is still running. The sandboxed AI fallback agent is now working on this image…');
+      if (sec >= 20 && processingLabel && processingLabel.textContent !== 'Still working — badly damaged codes can take a minute.') {
+        processingLabel.textContent = 'Still working — badly damaged codes can take a minute.';
       }
     }, 100);
   }
 
   function stopProgress() {
-    if (stepTimer) clearInterval(stepTimer);
     if (elapsedTimer) clearInterval(elapsedTimer);
-    stepTimer = null;
     elapsedTimer = null;
-    if (progressEl) {
-      progressEl.querySelectorAll('.pstep').forEach(s => { s.classList.remove('active'); s.classList.add('done'); });
-    }
     if (processingEl) processingEl.hidden = true;
     setBusy(false);
-  }
-
-  function renderReport(data) {
-    const report = $('report');
-    if (!report) return;
-    const items = [
-      ['Engine', data.method || 'qrfix'],
-      ['Format', `V${data.version} · EC ${data.ec} · Mask ${data.mask}`],
-      ['Validation', 'Bitstream + padding + format verified'],
-      ['Latency', `${data.elapsed ? Number(data.elapsed).toFixed(2) : '—'}s`],
-    ];
-    if (data.used !== undefined && data.redundancy) {
-      items[2] = ['Correction', `${data.used} of ${data.redundancy} EC symbols used`];
-    }
-    if (data.agent_steps) items.push(['AI fallback steps', String(data.agent_steps)]);
-    if (data.agent_cost !== undefined && data.agent_cost !== null) items.push(['AI fallback cost', `$${Number(data.agent_cost).toFixed(4)}`]);
-    report.innerHTML = items.map(([k, v]) => `<div class="report-item"><div class="report-k">${escapeHtml(k)}</div><div class="report-v mono">${escapeHtml(v)}</div></div>`).join('');
   }
 
   function resetResult() {
     current = null;
     if (resultEl) resultEl.hidden = true;
     if (processingEl) processingEl.hidden = true;
-    if (progressEl) progressEl.hidden = true;
     if (consentCheckbox) consentCheckbox.checked = false;
     clearSelection();
     setBusy(false);
@@ -169,7 +125,7 @@
   async function runFix(file) {
     if (!file || busy) return;
     setBusy(true);
-    setStatus('Running AI recovery: restoration sweep, AI module classifier, Reed–Solomon correction, AI fallback if needed…');
+    setStatus('Recovering your QR code…');
     if (resultEl) resultEl.hidden = true;
     startProgress();
     const origUrl = await readAsDataURL(file);
@@ -177,52 +133,44 @@
     fd.append('file', file, file.name || 'qr.png');
     if (consentCheckbox && consentCheckbox.checked) fd.append('allow_improve', '1');
     try {
-      const t0 = performance.now();
       const resp = await fetch('/api/fix', { method: 'POST', body: fd });
       const data = await resp.json();
-      const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
       stopProgress();
       if (!resp.ok || !data.ok) {
-        setStatus(data.error || 'Could not verify a payload for this QR code. Try cropping closer, reducing glare, or uploading a sharper photo.', 'error');
+        setStatus(data.error || 'Could not recover this QR code. Try cropping closer, reducing glare, or uploading a sharper photo.', 'error');
         return;
       }
       current = data;
       if (consentCheckbox) consentCheckbox.checked = false;
       $('decodedText').textContent = data.text;
-      $('badges').innerHTML = [
-        `Version ${data.version}`,
-        `EC ${data.ec}`,
-        `Mask ${data.mask}`,
-        data.method ? `Engine: ${data.method}` : '',
-        data.agent_steps ? `AI fallback: ${data.agent_steps} steps` : '',
-        `${data.elapsed ? Number(data.elapsed).toFixed(2) : elapsed}s`,
-      ].filter(Boolean).map(t => `<span class="badge">${escapeHtml(t)}</span>`).join('');
-      renderReport({ ...data, elapsed: data.elapsed || Number(elapsed) });
       $('origImg').src = origUrl;
-      const setPanel = (imgId, dlId, b64) => {
-        const imgEl = $(imgId); const dlEl = $(dlId);
-        const panel = imgEl.closest('.panel');
+      const setOutput = (imgId, dlId, b64) => {
+        const imgEl = $(imgId);
+        const dlEl = $(dlId);
+        const card = imgEl.closest('.output-card');
         if (b64) {
-          imgEl.src = 'data:image/png;base64,' + b64; dlEl.href = imgEl.src; panel.hidden = false;
+          imgEl.src = 'data:image/png;base64,' + b64;
+          dlEl.href = imgEl.src;
+          card.hidden = false;
         } else {
-          panel.hidden = true;
+          card.hidden = true;
         }
       };
-      setPanel('repairedImg', 'dlRepaired', data.repaired_png);
-      setPanel('cleanImg', 'dlClean', data.clean_qr_png);
-      setPanel('freshImg', 'dlFresh', data.fresh_png);
+      setOutput('repairedImg', 'dlRepaired', data.repaired_png);
+      setOutput('freshImg', 'dlFresh', data.fresh_png);
       if (data.fresh_svg) {
         const svgBlob = new Blob([data.fresh_svg], { type: 'image/svg+xml' });
         $('dlSvg').href = URL.createObjectURL(svgBlob);
       }
       const openBtn = $('openLinkBtn');
       if (/^https?:\/\//i.test(data.text)) {
-        openBtn.href = data.text; openBtn.hidden = false;
+        openBtn.href = data.text;
+        openBtn.hidden = false;
       } else {
         openBtn.hidden = true;
       }
       resultEl.hidden = false;
-      setStatus('QR code recovered and verified. Download the repaired photo, clean crop, or fresh QR code.', 'ok');
+      setStatus('QR code recovered. Download the repaired photo or fresh QR code.', 'ok');
       resultEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } catch (e) {
       stopProgress();
@@ -232,7 +180,7 @@
 
   async function runSample(path) {
     try {
-      setStatus('Loading example damaged QR code…');
+      setStatus('Loading example…');
       const resp = await fetch(path);
       const blob = await resp.blob();
       const name = path.split('/').pop() || 'sample.jpg';
@@ -275,10 +223,10 @@
   sampleBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     if (busy) return;
-    const samples = ['unnamed.jpg', '000000.jpg', '000001.jpg', '000002.jpg', '000003.jpg', 'commons_00041.jpg'];
+    const samples = ['unnamed.jpg', '000001.jpg', 'commons_00041.jpg'];
     runSample('/static/samples/' + samples[Math.floor(Math.random() * samples.length)]);
   });
-  document.querySelectorAll('.sample-chip, .try-example').forEach(btn => {
+  document.querySelectorAll('.sample-chip').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       if (busy) return;
@@ -299,7 +247,7 @@
   const copyBtn = $('copyBtn');
   if (copyBtn) copyBtn.addEventListener('click', async () => {
     if (!current) return;
-    try { await navigator.clipboard.writeText(current.text); setStatus('Copied recovered text to clipboard.', 'ok'); }
+    try { await navigator.clipboard.writeText(current.text); setStatus('Copied recovered content to clipboard.', 'ok'); }
     catch { setStatus('Copy failed — select the text manually.', 'error'); }
   });
 })();
