@@ -72,6 +72,8 @@ a { color: inherit; text-decoration: none; }
 img { max-width: 100%; display: block; }
 button, input { font-family: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+::selection { background: #d5edf1; color: var(--ink); }
+#fixer, #how-it-works, #examples { scroll-margin-top: 116px; }
 
 .container { width: min(var(--max), calc(100% - 48px)); margin: 0 auto; }
 .container.narrow { width: min(780px, calc(100% - 48px)); }
@@ -741,6 +743,7 @@ p { margin: 0; }
 }
 @media (max-width: 760px) {
   .container, .container.narrow { width: calc(100% - 32px); }
+  #fixer, #how-it-works, #examples { scroll-margin-top: 16px; }
   .section { padding: 60px 0; }
   .hero { padding: 40px 0 56px; }
   .hero-simple { padding: 44px 0 40px; }

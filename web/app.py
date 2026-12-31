@@ -138,7 +138,7 @@ PAGES = {
     "/": {
         "slug": "home", "show_tool": True,
         "title": "QR Angel — The Best QR Code Recovery Service Online | AI QR Repair",
-        "meta_description": "The best QR code recovery service on the internet. AI-powered recovery for damaged, scratched, faded or blurry QR codes, plus pixel-wise photo repair and fresh same-format QR generation.",
+        "meta_description": f"The best QR code recovery service on the internet. QR Angel recovered {BENCH['best_correct']} of {BENCH['n']} damaged QR photos that fail ZXing-C++ and OpenCV, with AI module classification, Reed–Solomon erasures and an AI fallback agent.",
         "h1": "The best QR code recovery on the internet.",
         "eyebrow": "AI QR recovery",
         "subhead": f"{BENCH['best_correct']} of {BENCH['n']} damaged QR photos recovered — images ZXing-C++ and OpenCV reject. AI module classification, Reed–Solomon erasures and a sandboxed AI fallback agent recover the payload, then repair the photo and regenerate the QR in its original format.",
@@ -414,7 +414,7 @@ async def sitemap():
 
 @app.get("/llms.txt", response_class=PlainTextResponse)
 async def llms():
-    lines = [f"# {BRAND}", "", "> The best QR code recovery service on the internet: AI-powered decoding, pixel-wise photo repair and format-preserving regeneration of damaged QR codes.", ""]
+    lines = [f"# {BRAND}", "", f"> The best QR code recovery service on the internet: {BENCH['best_correct']} of {BENCH['n']} damaged QR photos recovered with AI module classification, Reed–Solomon erasures and an AI fallback agent; pixel-wise photo repair and format-preserving regeneration.", ""]
     for p, page in PAGES.items():
         lines.append(f"- [{page['h1']}]({SITE_URL.rstrip('/')}{p}): {page['meta_description']}")
     return "\n".join(lines) + "\n"
