@@ -73,11 +73,35 @@
     <button class="sample-chip" type="button" data-sample="/static/samples/000002.jpg">Damaged sign</button>
     <button class="sample-chip" type="button" data-sample="/static/samples/commons_00041.jpg">Blurry photo</button>
   </div>
-  <div class="progress-steps" id="progressSteps" hidden aria-hidden="true">
-    <div class="pstep" data-step="0"><span>01</span>Restoration sweep</div>
-    <div class="pstep" data-step="1"><span>02</span>AI module classifier</div>
-    <div class="pstep" data-step="2"><span>03</span>Reed–Solomon recovery</div>
-    <div class="pstep" data-step="3"><span>04</span>Repair &amp; verify</div>
+  <div class="selection" id="selection" hidden>
+    <img class="selection-thumb" id="selectionThumb" alt="Selected QR image preview">
+    <div class="selection-info">
+      <span class="selection-label">Ready to recover</span>
+      <span class="selection-name" id="selectionName"></span>
+    </div>
+    <div class="selection-actions">
+      <button class="btn btn-primary" id="recoverBtn" type="button">Recover QR code</button>
+      <button class="btn btn-secondary" id="clearSelectionBtn" type="button">Clear</button>
+    </div>
+  </div>
+  <label class="consent" for="consentCheckbox">
+    <input type="checkbox" id="consentCheckbox" name="allow_improve" value="1">
+    <span>Allow QR Angel to use this image to improve the service <span class="consent-opt">optional</span></span>
+  </label>
+  <div class="processing" id="processing" hidden>
+    <div class="processing-head">
+      <span class="processing-spinner" aria-hidden="true"></span>
+      <span class="processing-label" id="processingLabel">Running AI recovery…</span>
+      <span class="processing-time" id="processingTime">0.0s</span>
+    </div>
+    <div class="processing-bar" aria-hidden="true"><div class="processing-bar-fill"></div></div>
+    <div class="progress-steps" id="progressSteps" hidden aria-hidden="true">
+      <div class="pstep" data-step="0"><span>01</span>Restoration sweep</div>
+      <div class="pstep" data-step="1"><span>02</span>AI module classifier</div>
+      <div class="pstep" data-step="2"><span>03</span>Reed–Solomon recovery</div>
+      <div class="pstep" data-step="3"><span>04</span>Repair &amp; verify</div>
+    </div>
+    <div class="processing-note">Local AI recovery runs first. If it cannot recover the code, the sandboxed AI fallback agent takes over.</div>
   </div>
   <div class="tool-status" id="status" role="status" aria-live="polite"></div>
   <div class="result" id="result" hidden>
@@ -136,7 +160,7 @@
         <ul class="hero-meta">
           <li>Free during launch</li>
           <li>No sign-up</li>
-          <li>Processed in memory</li>
+          <li>In-memory by default</li>
         </ul>
       </div>
       <aside class="hero-side" aria-label="Benchmark result and example recovery">
@@ -221,7 +245,7 @@
         <p>Each specimen is a real benchmark photo: original, pixel-wise repaired, and a fresh QR generated in the same version, EC level and mask.</p>
       </div>
       <div class="specimen-grid">
-        {% for ex in examples[:3] %}
+        {% for ex in examples[:4] %}
         <article class="specimen">
           <div class="specimen-media">
             <figure><img src="{{ ex.original }}" alt="Damaged QR: {{ ex.title }}" loading="lazy"><figcaption>Original</figcaption></figure>
@@ -230,8 +254,8 @@
           </div>
           <div class="specimen-body">
             <div class="specimen-head">
-              <h3>{{ ex.title }}</h3>
               <span class="specimen-tag">{{ ex.damage }}</span>
+              <h3>{{ ex.title }}</h3>
             </div>
             <div class="specimen-payload">{{ ex.display_text }}</div>
             <div class="specimen-meta">
@@ -301,11 +325,6 @@
       <p class="kicker">{{ eyebrow }}</p>
       <h1>{{ h1 }}</h1>
       <p class="hero-sub">{{ subhead }}</p>
-      {% if points %}
-      <ul class="hero-points">
-        {% for p in points %}<li>{{ p }}</li>{% endfor %}
-      </ul>
-      {% endif %}
       <div class="hero-actions">
         <a class="btn btn-primary btn-lg" href="{{ '#fixer' if show_tool else '/#fixer' }}">Decode a QR code</a>
         {% if slug != 'benchmarks' %}<a class="btn btn-secondary btn-lg" href="/benchmarks">View benchmark</a>{% endif %}
@@ -335,12 +354,8 @@
             </ul>
           </div>
           <div class="aside-block">
-            <h3>AI recovery</h3>
-            <p>The AI module classifier reads damaged modules, Reed–Solomon erasures recover uncertain codewords, and the AI fallback agent handles failures beyond local recovery.</p>
-          </div>
-          <div class="aside-block">
             <h3>Data handling</h3>
-            <p>Images are processed in memory and are not stored. No account is required. When local decoding fails, the optional AI fallback sends the image to DeepInfra for processing.</p>
+            <p>Images are processed in memory and are not stored unless you opt in to service improvement. When local decoding fails, the optional AI fallback sends the image to DeepInfra for processing.</p>
           </div>
         </aside>
       </div>

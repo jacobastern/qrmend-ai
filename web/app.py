@@ -7,11 +7,13 @@ _os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 _os.environ.setdefault("MKL_NUM_THREADS", "1")
 
 import base64
+import hashlib
 import io
 import json
 import os
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Optional
 
@@ -35,6 +37,7 @@ SITE_URL = os.environ.get("SITE_URL", "http://localhost:8000")
 STATIC_DIR = ROOT / "web" / "static"
 TEMPLATES_DIR = ROOT / "web" / "templates"
 MODEL_PATH = Path(os.environ.get("QR_AI_MODEL", str(ROOT / "models" / "module_classifier.joblib")))
+OPTIN_DIR = Path(os.environ.get("QR_OPTIN_DIR", str(ROOT / "data" / "optin")))
 MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 
 
@@ -106,7 +109,7 @@ FAQS = [
     {"q": "What is the difference between QR code repair and fresh regeneration?",
      "a": "Pixel-wise repair edits the original photo in place: only the QR modules are repainted using the decoded matrix and local ink and paper colours, preserving lighting, background and label. Fresh regeneration builds a clean QR code using the same version, error-correction level and mask pattern as the original."},
     {"q": "Do you store uploaded images?",
-     "a": "No. Images are processed in memory for decoding, repair and regeneration and are not stored. If local decoding fails and the AI fallback is enabled, the image is sent to DeepInfra for processing with DeepSeek V4.1 Flash; responses indicate when the fallback ran."},
+     "a": "No, unless you tick the optional “Allow QR Angel to use this image to improve the service” checkbox. By default images are processed in memory for decoding, repair and regeneration and are not stored. If local decoding fails and the AI fallback is enabled, the image is sent to DeepInfra for processing with DeepSeek V4.1 Flash; responses indicate when the fallback ran."},
     {"q": "How are results validated?",
      "a": "Every candidate must pass QR bitstream parsing, padding checks, format consistency and matrix validation. If a code cannot be recovered within its error-correction capacity, the tool returns an error instead of an unverified payload."},
     {"q": "What kinds of damage are supported?",
@@ -315,14 +318,15 @@ PAGES = {
     "/privacy": {
         "slug": "privacy", "show_tool": False, "show_faq": False,
         "title": "Privacy Policy — QR Angel",
-        "meta_description": "How QR Angel handles uploaded QR images: processed in memory, not stored, and when the optional AI fallback sends an image to DeepInfra.",
+        "meta_description": "How QR Angel handles uploaded QR images: processed in memory by default, optional opt-in for service improvement, and when the AI fallback sends an image to DeepInfra.",
         "h1": "Privacy Policy",
         "eyebrow": "Legal",
         "subhead": "How QR Angel handles uploaded images and account data.",
         "points": [],
         "content_blocks": [
             {"type": "h2", "text": "Images and QR data"},
-            {"type": "p", "text": f"{BRAND} processes uploaded QR images in memory solely to decode, repair and regenerate the QR code. Uploaded images are not stored, sold or shared. We do not require an account for the free tool."},
+            {"type": "p", "text": f"{BRAND} processes uploaded QR images in memory solely to decode, repair and regenerate the QR code. By default, uploaded images are not stored, sold or shared. We do not require an account for the free tool."},
+            {"type": "p", "text": "If you tick the optional “Allow QR Angel to use this image to improve the service” checkbox before recovering a code, the uploaded image and basic recovery metadata may be retained for service improvement. The checkbox is unchecked by default and resets after each submission."},
             {"type": "p", "text": "If the local AI pipeline cannot recover a code and the AI fallback is enabled, the image may be sent to DeepInfra for processing with DeepSeek V4.1 Flash. That processing is used only to attempt recovery; we do not store the image or use it for training. When the fallback runs, the result indicates it."},
             {"type": "h2", "text": "Accounts and billing"},
             {"type": "p", "text": "If you create an account or purchase a plan, billing is handled by our payment processor and we store only the minimum account information needed to provide the service."},
@@ -355,7 +359,7 @@ PAGES = {
         "points": [],
         "content_blocks": [
             {"type": "h2", "text": "Endpoints"},
-            {"type": "p", "text": "POST /api/fix (multipart form field file) returns JSON with recovered text, QR format and base64 PNG/SVG outputs. POST /api/decode returns decoded metadata only. POST /api/regenerate with JSON {\"text\": \"...\", \"version\": 7, \"ec\": \"M\", \"mask\": 6} returns a fresh QR."},
+            {"type": "p", "text": "POST /api/fix (multipart form field file; optional allow_improve=1) returns JSON with recovered text, QR format and base64 PNG/SVG outputs. POST /api/decode returns decoded metadata only. POST /api/regenerate with JSON {\"text\": \"...\", \"version\": 7, \"ec\": \"M\", \"mask\": 6} returns a fresh QR."},
             {"type": "html", "html": f"<pre><code>curl -F file=@qr.jpg {SITE_URL.rstrip('/')}/api/fix</code></pre>"},
             {"type": "h2", "text": "Response fields"},
             {"type": "ul", "items": [
@@ -455,6 +459,30 @@ def _b64_png(img) -> str:
     return base64.b64encode(buf.tobytes()).decode("ascii")
 
 
+def _save_optin(data: bytes, filename: Optional[str], content_type: Optional[str]) -> bool:
+    """Persist an explicitly opted-in upload for service improvement."""
+    try:
+        OPTIN_DIR.mkdir(parents=True, exist_ok=True)
+        suffix = Path(filename or "").suffix.lower()
+        if suffix not in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"):
+            suffix = ".img"
+        stem = time.strftime("%Y%m%d-%H%M%S", time.gmtime()) + "-" + uuid.uuid4().hex[:10]
+        (OPTIN_DIR / f"{stem}{suffix}").write_bytes(data)
+        meta = {
+            "uploaded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "filename": filename or "",
+            "content_type": content_type or "",
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "size": len(data),
+        }
+        (OPTIN_DIR / f"{stem}.json").write_text(json.dumps(meta, indent=2))
+        print("optin upload saved:", stem, flush=True)
+        return True
+    except Exception as e:
+        print("optin save failed:", e, flush=True)
+        return False
+
+
 
 def _agent_enabled():
     if AGENT_FALLBACK.lower() in ("0", "false", "no", "off"):
@@ -528,11 +556,14 @@ def _agent_fallback_fix(img, data: bytes, det_res):
 
 
 @app.post("/api/fix")
-async def api_fix(file: UploadFile = File(...)):
+async def api_fix(file: UploadFile = File(...), allow_improve: str = Form("0")):
     data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
         return JSONResponse({"ok": False, "error": "Image too large (max 12 MB)."}, status_code=413)
     img = _decode_upload(data)
+    optin_saved = False
+    if allow_improve.strip().lower() in ("1", "true", "yes", "on"):
+        optin_saved = _save_optin(data, file.filename, file.content_type)
     t0 = time.time()
     model = get_ai_model()
     res = decode_image(img, ai_model=model, use_zxing=True, time_budget=20.0)
@@ -543,10 +574,11 @@ async def api_fix(file: UploadFile = File(...)):
             try:
                 agent_res = _agent_fallback_fix(img, data, res)
                 if agent_res is not None:
+                    agent_res["optin_saved"] = optin_saved
                     return agent_res
             except Exception as e:
                 print("agent fallback error:", e)
-        return JSONResponse({"ok": False, "error": "Could not decode this QR code. Try cropping closer, reducing glare, or uploading a sharper image.", "elapsed": elapsed, "agent_tried": _agent_enabled()}, status_code=422)
+        return JSONResponse({"ok": False, "error": "Could not decode this QR code. Try cropping closer, reducing glare, or uploading a sharper image.", "elapsed": elapsed, "agent_tried": _agent_enabled(), "optin_saved": optin_saved}, status_code=422)
     repaired = repair_image(img, res)
     clean = make_clean_crop(img, res)
     fresh_img, fresh_meta = fresh_qr_image(res.text, version=res.version, ec=res.ec, mask=res.mask, box_size=12, border=4)
@@ -563,6 +595,7 @@ async def api_fix(file: UploadFile = File(...)):
         "redundancy": res.redundancy,
         "elapsed": elapsed,
         "ai_used": model is not None,
+        "optin_saved": optin_saved,
         "fresh_meta": fresh_meta,
         "repaired_png": _b64_png(repaired),
         "clean_qr_png": _b64_png(clean),

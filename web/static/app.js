@@ -7,13 +7,28 @@
   const statusEl = $('status');
   const resultEl = $('result');
   const progressEl = $('progressSteps');
+  const processingEl = $('processing');
+  const processingLabel = $('processingLabel');
+  const processingTime = $('processingTime');
+  const selectionEl = $('selection');
+  const selectionThumb = $('selectionThumb');
+  const selectionName = $('selectionName');
+  const recoverBtn = $('recoverBtn');
+  const clearSelectionBtn = $('clearSelectionBtn');
+  const consentCheckbox = $('consentCheckbox');
+  const sampleRow = document.querySelector('.sample-row');
   if (!dropzone || !fileInput) return;
 
   let current = null;
-  let lastFile = null;
-  let progressTimer = null;
+  let pendingFile = null;
+  let pendingUrl = null;
+  let stepTimer = null;
+  let elapsedTimer = null;
+  let startTs = 0;
+  let busy = false;
 
   function setStatus(msg, cls = '') {
+    if (!statusEl) return;
     statusEl.textContent = msg;
     statusEl.className = 'tool-status ' + cls;
   }
@@ -31,27 +46,95 @@
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
+  function setBusy(on) {
+    busy = on;
+    dropzone.classList.toggle('busy', on);
+    if (sampleRow) sampleRow.classList.toggle('busy', on);
+    if (selectionEl) selectionEl.classList.toggle('busy', on);
+    [pickBtn, sampleBtn, recoverBtn, clearSelectionBtn].forEach(btn => {
+      if (btn) btn.disabled = on;
+    });
+  }
+
+  function clearPendingUrl() {
+    if (pendingUrl) {
+      URL.revokeObjectURL(pendingUrl);
+      pendingUrl = null;
+    }
+  }
+
+  function clearSelection() {
+    pendingFile = null;
+    clearPendingUrl();
+    if (selectionEl) selectionEl.hidden = true;
+    if (selectionThumb) selectionThumb.removeAttribute('src');
+    fileInput.value = '';
+    if (!busy) setStatus('');
+  }
+
+  function selectFile(file) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setStatus('Please choose an image file (PNG, JPG or WEBP).', 'error');
+      return;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      setStatus('Image is larger than 12 MB. Please resize or crop the QR code first.', 'error');
+      return;
+    }
+    pendingFile = file;
+    clearPendingUrl();
+    pendingUrl = URL.createObjectURL(file);
+    if (selectionThumb) selectionThumb.src = pendingUrl;
+    if (selectionName) {
+      const mb = (file.size / (1024 * 1024)).toFixed(2);
+      selectionName.textContent = `${file.name || 'pasted-image'} · ${mb} MB`;
+    }
+    if (selectionEl) selectionEl.hidden = false;
+    if (resultEl) resultEl.hidden = true;
+    current = null;
+    setStatus('Image ready. Press “Recover QR code” to start.');
+  }
+
   function startProgress() {
-    if (!progressEl) return;
-    progressEl.hidden = false;
-    const steps = [...progressEl.querySelectorAll('.pstep')];
+    if (processingEl) processingEl.hidden = false;
+    if (progressEl) progressEl.hidden = false;
+    if (processingLabel) processingLabel.textContent = 'Running AI recovery…';
+    if (processingTime) processingTime.textContent = '0.0s';
+    const steps = progressEl ? [...progressEl.querySelectorAll('.pstep')] : [];
     steps.forEach(s => { s.classList.remove('active', 'done'); });
     let i = 0;
-    steps[0]?.classList.add('active');
-    progressTimer = setInterval(() => {
-      if (i < steps.length) steps[i].classList.remove('active'), steps[i].classList.add('done');
+    if (steps[0]) steps[0].classList.add('active');
+    startTs = performance.now();
+    stepTimer = setInterval(() => {
+      if (!steps.length) return;
+      if (i < steps.length) {
+        steps[i].classList.remove('active');
+        steps[i].classList.add('done');
+      }
       i = Math.min(i + 1, steps.length - 1);
       if (i < steps.length) steps[i].classList.add('active');
-    }, 900);
+    }, 1100);
+    elapsedTimer = setInterval(() => {
+      const sec = (performance.now() - startTs) / 1000;
+      if (processingTime) processingTime.textContent = `${sec.toFixed(1)}s`;
+      if (sec >= 20 && processingLabel && processingLabel.textContent !== 'AI fallback agent working…') {
+        processingLabel.textContent = 'AI fallback agent working…';
+        setStatus('Local recovery is still running. The sandboxed AI fallback agent is now working on this image…');
+      }
+    }, 100);
   }
 
   function stopProgress() {
-    if (progressTimer) clearInterval(progressTimer);
-    progressTimer = null;
+    if (stepTimer) clearInterval(stepTimer);
+    if (elapsedTimer) clearInterval(elapsedTimer);
+    stepTimer = null;
+    elapsedTimer = null;
     if (progressEl) {
       progressEl.querySelectorAll('.pstep').forEach(s => { s.classList.remove('active'); s.classList.add('done'); });
-      setTimeout(() => { if (progressEl) progressEl.hidden = true; }, 900);
     }
+    if (processingEl) processingEl.hidden = true;
+    setBusy(false);
   }
 
   function renderReport(data) {
@@ -73,29 +156,26 @@
 
   function resetResult() {
     current = null;
-    resultEl.hidden = true;
+    if (resultEl) resultEl.hidden = true;
+    if (processingEl) processingEl.hidden = true;
     if (progressEl) progressEl.hidden = true;
+    if (consentCheckbox) consentCheckbox.checked = false;
+    clearSelection();
+    setBusy(false);
     setStatus('');
     fileInput.value = '';
   }
 
   async function runFix(file) {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setStatus('Please choose an image file (PNG, JPG or WEBP).', 'error');
-      return;
-    }
-    if (file.size > 12 * 1024 * 1024) {
-      setStatus('Image is larger than 12 MB. Please resize or crop the QR code first.', 'error');
-      return;
-    }
-    lastFile = file;
+    if (!file || busy) return;
+    setBusy(true);
     setStatus('Running AI recovery: restoration sweep, AI module classifier, Reed–Solomon correction, AI fallback if needed…');
-    resultEl.hidden = true;
+    if (resultEl) resultEl.hidden = true;
     startProgress();
     const origUrl = await readAsDataURL(file);
     const fd = new FormData();
     fd.append('file', file, file.name || 'qr.png');
+    if (consentCheckbox && consentCheckbox.checked) fd.append('allow_improve', '1');
     try {
       const t0 = performance.now();
       const resp = await fetch('/api/fix', { method: 'POST', body: fd });
@@ -107,6 +187,7 @@
         return;
       }
       current = data;
+      if (consentCheckbox) consentCheckbox.checked = false;
       $('decodedText').textContent = data.text;
       $('badges').innerHTML = [
         `Version ${data.version}`,
@@ -158,34 +239,58 @@
       const type = blob.type || (name.endsWith('.png') ? 'image/png' : 'image/jpeg');
       const file = new File([blob], name, { type });
       document.getElementById('fixer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      runFix(file);
+      selectFile(file);
     } catch (err) {
       setStatus('Could not load sample image.', 'error');
     }
   }
 
-  pickBtn.addEventListener('click', (e) => { e.stopPropagation(); fileInput.click(); });
-  dropzone.addEventListener('click', () => fileInput.click());
-  dropzone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } });
-  fileInput.addEventListener('change', () => { if (fileInput.files[0]) runFix(fileInput.files[0]); });
-  ['dragenter', 'dragover'].forEach(ev => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add('drag'); }));
-  ['dragleave', 'drop'].forEach(ev => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove('drag'); }));
-  dropzone.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) runFix(f); });
+  pickBtn?.addEventListener('click', (e) => { e.stopPropagation(); fileInput.click(); });
+  dropzone.addEventListener('click', () => { if (!busy) fileInput.click(); });
+  dropzone.addEventListener('keydown', (e) => {
+    if (busy) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+  });
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) selectFile(fileInput.files[0]);
+  });
+  ['dragenter', 'dragover'].forEach(ev => dropzone.addEventListener(ev, (e) => {
+    e.preventDefault();
+    if (!busy) dropzone.classList.add('drag');
+  }));
+  ['dragleave', 'drop'].forEach(ev => dropzone.addEventListener(ev, (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('drag');
+  }));
+  dropzone.addEventListener('drop', (e) => {
+    if (busy) return;
+    const f = e.dataTransfer?.files?.[0];
+    if (f) selectFile(f);
+  });
   window.addEventListener('paste', (e) => {
+    if (busy) return;
     const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
-    if (item) runFix(item.getAsFile());
+    if (item) selectFile(item.getAsFile());
   });
   sampleBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (busy) return;
     const samples = ['unnamed.jpg', '000000.jpg', '000001.jpg', '000002.jpg', '000003.jpg', 'commons_00041.jpg'];
     runSample('/static/samples/' + samples[Math.floor(Math.random() * samples.length)]);
   });
   document.querySelectorAll('.sample-chip, .try-example').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.preventDefault();
+      if (busy) return;
       const src = btn.getAttribute('data-sample');
       if (src) runSample(src);
     });
+  });
+  recoverBtn?.addEventListener('click', () => {
+    if (pendingFile && !busy) runFix(pendingFile);
+  });
+  clearSelectionBtn?.addEventListener('click', () => {
+    if (!busy) clearSelection();
   });
   $('resetBtn')?.addEventListener('click', () => {
     resetResult();
