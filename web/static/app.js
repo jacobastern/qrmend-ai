@@ -9,6 +9,8 @@
   const processingEl = $('processing');
   const processingLabel = $('processingLabel');
   const processingTime = $('processingTime');
+  const funnelImg = $('funnelImg');
+  const funnelRepaired = $('funnelRepaired');
   const selectionEl = $('selection');
   const selectionThumb = $('selectionThumb');
   const selectionName = $('selectionName');
@@ -62,6 +64,7 @@
     pendingFile = null;
     clearPendingUrl();
     if (selectionEl) selectionEl.hidden = true;
+    if (processingEl) processingEl.hidden = true;
     dropzone.hidden = false;
     if (selectionThumb) selectionThumb.removeAttribute('src');
     fileInput.value = '';
@@ -85,6 +88,7 @@
     if (selectionName) selectionName.textContent = file.name || 'pasted-image';
     if (selectionSize) selectionSize.textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
     if (selectionEl) selectionEl.hidden = false;
+    if (processingEl) processingEl.hidden = true;
     dropzone.hidden = true;
     if (resultEl) resultEl.hidden = true;
     current = null;
@@ -92,8 +96,12 @@
   }
 
   function startProgress() {
+    dropzone.hidden = true;
+    if (selectionEl) selectionEl.hidden = true;
     if (processingEl) processingEl.hidden = false;
-    if (processingLabel) processingLabel.textContent = 'Recovering your QR code…';
+    if (funnelImg && pendingUrl) funnelImg.src = pendingUrl;
+    if (funnelRepaired && pendingUrl) funnelRepaired.src = pendingUrl;
+    if (processingLabel) processingLabel.textContent = 'Decoding incoming QR code…';
     if (processingTime) processingTime.textContent = '0.0s';
     startTs = performance.now();
     elapsedTimer = setInterval(() => {
@@ -105,11 +113,20 @@
     }, 100);
   }
 
-  function stopProgress() {
+  function stopProgress(success) {
     if (elapsedTimer) clearInterval(elapsedTimer);
     elapsedTimer = null;
     if (processingEl) processingEl.hidden = true;
     setBusy(false);
+    if (!success) {
+      if (pendingFile) {
+        if (selectionEl) selectionEl.hidden = false;
+        dropzone.hidden = true;
+      } else {
+        if (selectionEl) selectionEl.hidden = true;
+        dropzone.hidden = false;
+      }
+    }
   }
 
   function resetResult() {
@@ -126,7 +143,7 @@
   async function runFix(file) {
     if (!file || busy) return;
     setBusy(true);
-    setStatus('Recovering your QR code…');
+    setStatus('');
     if (resultEl) resultEl.hidden = true;
     startProgress();
     const origUrl = await readAsDataURL(file);
@@ -136,11 +153,12 @@
     try {
       const resp = await fetch('/api/fix', { method: 'POST', body: fd });
       const data = await resp.json();
-      stopProgress();
       if (!resp.ok || !data.ok) {
+        stopProgress(false);
         setStatus(data.error || 'Could not recover this QR code. Try cropping closer, reducing glare, or uploading a sharper photo.', 'error');
         return;
       }
+      stopProgress(true);
       current = data;
       if (consentCheckbox) consentCheckbox.checked = false;
       $('decodedText').textContent = data.text;
@@ -174,7 +192,7 @@
       setStatus('QR code recovered. Download the repaired photo or fresh QR code.', 'ok');
       resultEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } catch (e) {
-      stopProgress();
+      stopProgress(false);
       setStatus('Network or server error while processing the image. Please try again.', 'error');
     }
   }
