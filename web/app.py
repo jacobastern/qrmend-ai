@@ -369,8 +369,20 @@ PAGES = {
 }
 
 
-def render_page(request: Request, path: str, extra=None):
-    page = dict(PAGES[path])
+NOT_FOUND_PAGE = {
+    "slug": "not-found", "show_tool": False, "show_faq": False,
+    "title": "Page not found — QR Angel",
+    "meta_description": "The requested page does not exist. Use QR Angel to recover a damaged QR code or view the 553-image benchmark.",
+    "h1": "Page not found",
+    "eyebrow": "404",
+    "subhead": "That page does not exist. Decode a damaged QR code or review the benchmark methodology instead.",
+    "points": [],
+    "content_blocks": [],
+}
+
+
+def render_page(request: Request, path: str, extra=None, page_override=None, status_code: int = 200):
+    page = dict(page_override or PAGES[path])
     if extra:
         page.update(extra)
     canonical = SITE_URL.rstrip("/") + ("/" if path == "/" else path)
@@ -387,7 +399,7 @@ def render_page(request: Request, path: str, extra=None):
         content_blocks=page.get("content_blocks", []),
         stats=BENCH, examples=EXAMPLES,
     )
-    return HTMLResponse(html)
+    return HTMLResponse(html, status_code=status_code)
 
 
 for _path in list(PAGES.keys()):
@@ -603,3 +615,15 @@ async def api_regenerate(payload: dict):
         return Response(content=buf.getvalue(), media_type="image/png", headers={"X-QR-Meta": json.dumps(meta)})
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon_ico():
+    return FileResponse(STATIC_DIR / "favicon.png", media_type="image/png")
+
+
+@app.get("/{full_path:path}", response_class=HTMLResponse, include_in_schema=False)
+async def catch_all(request: Request, full_path: str):
+    if full_path.startswith("api/"):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    return render_page(request, "/404", page_override=NOT_FOUND_PAGE, status_code=404)
