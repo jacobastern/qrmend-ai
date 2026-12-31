@@ -121,7 +121,8 @@ PAGES = {
         "meta_description": "Free, benchmark-validated QR repair. Agentic AI and computer vision for QR repair — recover the content, repair the photo, and get a fresh QR code.",
         "h1": "Free, benchmark-validated QR repair",
         "eyebrow": "AI QR recovery",
-        "subhead": "Agentic AI and computer vision for QR repair",
+        "subhead": "Agentic AI and computer vision for QR repair.",
+        "hero_diff": "Unlike existing QR tools, QR Angel recovers codes they reject, repairs the photo, and generates a fresh QR code.",
         "points": [],
         "content_blocks": [],
     },
@@ -288,7 +289,7 @@ def render_page(request: Request, path: str, extra=None, page_override=None, sta
         show_tool=page.get("show_tool", False),
         slug=page.get("slug", ""), site_url=SITE_URL.rstrip("/"),
         title=page["title"], meta_description=page["meta_description"], h1=page["h1"],
-        eyebrow=page["eyebrow"], subhead=page["subhead"], points=page["points"],
+        eyebrow=page["eyebrow"], subhead=page["subhead"], hero_diff=page.get("hero_diff", ""), points=page["points"],
         content_blocks=page.get("content_blocks", []),
         stats=BENCH, examples=EXAMPLES,
     )

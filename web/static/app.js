@@ -289,35 +289,73 @@
     catch { setStatus('Copy failed — select the text manually.', 'error'); }
   });
 
-  // Click-to-zoom lightbox for all zoomable images
+  // Click-to-zoom lightbox for all zoomable images, with arrow-key example navigation
   const lightbox = $('lightbox');
   const lightboxImg = $('lightboxImg');
   const lightboxClose = $('lightboxClose');
-  function openLightbox(img) {
-    if (!lightbox || !lightboxImg) return;
+  const lightboxCount = $('lightboxCount');
+  let lightboxGroup = [];
+  let lightboxIndex = 0;
+
+  function showLightboxImage(img) {
+    if (!lightboxImg) return;
     lightboxImg.src = img.currentSrc || img.src;
     lightboxImg.alt = img.alt || '';
+    if (lightboxCount) {
+      lightboxCount.textContent = lightboxGroup.length > 1 ? `${lightboxIndex + 1} / ${lightboxGroup.length}` : '';
+    }
+  }
+
+  function openLightbox(img) {
+    if (!lightbox || !lightboxImg) return;
+    const example = img.closest('.specimen-flow');
+    lightboxGroup = example ? [...example.querySelectorAll('img')] : [img];
+    lightboxIndex = Math.max(0, lightboxGroup.indexOf(img));
+    showLightboxImage(img);
     lightbox.hidden = false;
     document.body.style.overflow = 'hidden';
   }
+
   function closeLightbox() {
     if (!lightbox) return;
     lightbox.hidden = true;
+    lightboxGroup = [];
+    lightboxIndex = 0;
     if (lightboxImg) lightboxImg.removeAttribute('src');
+    if (lightboxCount) lightboxCount.textContent = '';
     document.body.style.overflow = '';
   }
+
+  function stepLightbox(delta) {
+    if (!lightbox || lightbox.hidden || lightboxGroup.length < 2) return;
+    lightboxIndex = (lightboxIndex + delta + lightboxGroup.length) % lightboxGroup.length;
+    showLightboxImage(lightboxGroup[lightboxIndex]);
+  }
+
   document.querySelectorAll('.specimen-flow img, .bench-highlight img, .flow-card img, #selectionThumb').forEach(img => {
     img.setAttribute('tabindex', '0');
     img.setAttribute('role', 'button');
     img.addEventListener('click', (e) => { e.stopPropagation(); openLightbox(img); });
     img.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLightbox(img); }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLightbox(img); return; }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const example = img.closest('.specimen-flow');
+        if (!example) return;
+        const imgs = [...example.querySelectorAll('img')];
+        const i = imgs.indexOf(img);
+        if (i < 0) return;
+        e.preventDefault();
+        imgs[(i + (e.key === 'ArrowRight' ? 1 : -1) + imgs.length) % imgs.length].focus();
+      }
     });
   });
   lightbox?.addEventListener('click', (e) => { if (e.target === lightbox) closeLightbox(); });
   lightboxClose?.addEventListener('click', (e) => { e.stopPropagation(); closeLightbox(); });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && lightbox && !lightbox.hidden) closeLightbox();
+    if (!lightbox || lightbox.hidden) return;
+    if (e.key === 'Escape') closeLightbox();
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); stepLightbox(-1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); stepLightbox(1); }
   });
 
   setFlowIdle();
