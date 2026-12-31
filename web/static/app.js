@@ -59,7 +59,7 @@
     flowEl.querySelectorAll('.flow-populated').forEach(el => { el.hidden = true; });
     if (flowSpinner) flowSpinner.hidden = true;
     if (flowValidated) flowValidated.hidden = true;
-    if (processingLabel) processingLabel.textContent = 'Decoding incoming QR code…';
+    if (processingLabel) processingLabel.textContent = 'Outputs';
     if (processingTime) {
       processingTime.hidden = false;
       processingTime.textContent = '0.0s';
