@@ -324,6 +324,11 @@ async def llms():
     return "\n".join(lines) + "\n"
 
 
+@app.get("/api/examples")
+async def api_examples():
+    return JSONResponse(EXAMPLES)
+
+
 @app.get("/api/health")
 async def health():
     model = get_ai_model()

@@ -11,6 +11,7 @@
   const processingLabel = $('processingLabel');
   const processingTime = $('processingTime');
   const processingNote = $('processingNote');
+  const workPhoto = $('workPhoto');
   const selectionEl = $('selection');
   const selectionThumb = $('selectionThumb');
   const selectionName = $('selectionName');
@@ -25,6 +26,7 @@
   let pendingFile = null;
   let pendingUrl = null;
   let elapsedTimer = null;
+  let phaseTimer = null;
   let startTs = 0;
   let busy = false;
 
@@ -52,8 +54,10 @@
 
   function setFlowIdle() {
     if (!flowEl) return;
+    if (phaseTimer) clearTimeout(phaseTimer);
+    phaseTimer = null;
     flowEl.hidden = false;
-    flowEl.classList.remove('is-done');
+    flowEl.classList.remove('is-working', 'phase-2', 'is-done');
     flowEl.classList.add('is-idle');
     flowEl.querySelectorAll('.flow-loading').forEach(el => { el.hidden = false; });
     flowEl.querySelectorAll('.flow-populated').forEach(el => { el.hidden = true; });
@@ -118,9 +122,16 @@
   }
 
   function startProgress() {
+    if (phaseTimer) clearTimeout(phaseTimer);
+    phaseTimer = null;
     if (flowEl) {
       resetFlowLoading();
       flowEl.hidden = false;
+      flowEl.classList.add('is-working');
+      if (workPhoto && pendingUrl) workPhoto.src = pendingUrl;
+      phaseTimer = setTimeout(() => {
+        if (flowEl && flowEl.classList.contains('is-working')) flowEl.classList.add('phase-2');
+      }, 1000);
     }
     startTs = performance.now();
     elapsedTimer = setInterval(() => {
@@ -134,9 +145,11 @@
 
   function finishFlowSuccess() {
     if (elapsedTimer) clearInterval(elapsedTimer);
+    if (phaseTimer) clearTimeout(phaseTimer);
     elapsedTimer = null;
+    phaseTimer = null;
     if (flowEl) {
-      flowEl.classList.remove('is-idle');
+      flowEl.classList.remove('is-idle', 'is-working', 'phase-2');
       flowEl.classList.add('is-done');
       flowEl.querySelectorAll('.flow-loading').forEach(el => { el.hidden = true; });
       flowEl.querySelectorAll('.flow-populated').forEach(el => { el.hidden = false; });
@@ -151,7 +164,9 @@
 
   function failFlow() {
     if (elapsedTimer) clearInterval(elapsedTimer);
+    if (phaseTimer) clearTimeout(phaseTimer);
     elapsedTimer = null;
+    phaseTimer = null;
     setFlowIdle();
     setBusy(false);
   }
@@ -264,7 +279,7 @@
     const samples = ['unnamed.jpg', '000001.jpg', 'commons_00041.jpg'];
     runSample('/static/samples/' + samples[Math.floor(Math.random() * samples.length)]);
   });
-  document.querySelectorAll('.sample-chip').forEach(btn => {
+  document.querySelectorAll('.sample-chip, .try-example').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       if (busy) return;

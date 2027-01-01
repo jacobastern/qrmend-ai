@@ -89,8 +89,13 @@
     </div>
   </div>
   <div class="flow is-idle" id="flow">
+    <div class="work-layer" aria-hidden="true">
+      <img id="workPhoto" class="work-photo" alt="">
+      <img class="work-halo" src="/static/halo-only.svg" alt="">
+    </div>
     <div class="flow-head">
       <div class="flow-head-left">
+        <img class="flow-wings" src="/static/wings-only.svg" alt="" aria-hidden="true">
         <span class="processing-spinner" id="flowSpinner" aria-hidden="true" hidden></span>
         <span class="processing-label" id="processingLabel">Decoding incoming QR code…</span>
       </div>
@@ -224,6 +229,7 @@
               <figcaption>Fresh QR</figcaption>
             </figure>
             <div class="specimen-content"><span>Recovered content</span><code>{{ ex.display_text }}</code></div>
+            <div class="specimen-demo"><button class="try-example" type="button" data-sample="{{ ex.original }}">Try demo →</button></div>
           </div>
         </article>
         {% endfor %}

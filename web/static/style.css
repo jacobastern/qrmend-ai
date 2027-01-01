@@ -277,6 +277,7 @@ p { margin: 0; }
 .consent-opt { font-family: var(--mono); font-size: 9.5px; font-weight: 500; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
 
 .flow {
+  position: relative;
   flex: 0 0 350px;
   height: 350px;
   display: flex;
@@ -291,6 +292,17 @@ p { margin: 0; }
 .flow.is-idle .processing-note,
 .flow.is-done .flow-funnel,
 .flow.is-done .processing-note { visibility: hidden; }
+.work-layer { position: absolute; inset: 40px 0 22px; z-index: 6; display: none; align-items: center; justify-content: center; pointer-events: none; overflow: hidden; }
+.flow.is-working .work-layer { display: flex; }
+.work-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 14px 24px; box-sizing: border-box; opacity: .22; filter: grayscale(1); transition: opacity .35s ease; }
+.flow.is-working.phase-2 .work-photo { opacity: 0; }
+.work-halo { position: relative; z-index: 2; width: 128px; height: auto; animation: halo-spin 1.1s linear infinite; transform-origin: center; }
+.flow-wings { display: none; width: 46px; height: auto; margin-right: 2px; transform-origin: center; }
+.flow.is-done .flow-wings { display: block; animation: wing-flutter .32s ease-in-out infinite alternate; }
+.flow.is-working .flow-grid, .flow.is-working .flow-funnel { opacity: 0; transition: opacity .3s ease; }
+.flow.is-working.phase-2 .flow-grid, .flow.is-working.phase-2 .flow-funnel { opacity: 1; }
+@keyframes halo-spin { to { transform: rotate(360deg); } }
+@keyframes wing-flutter { from { transform: scaleX(.82) rotate(-2deg); } to { transform: scaleX(1.08) rotate(2deg); } }
 .flow.is-idle .flow-loading { animation: none; opacity: .78; }
 .flow.is-idle .flow-card { justify-content: flex-start; }
 @keyframes flow-pop {
@@ -576,6 +588,9 @@ p { margin: 0; }
 .specimen-content { min-width: 0; }
 .specimen-content span { display: block; font-size: 8px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 2px; }
 .specimen-content code { display: block; font-family: var(--mono); font-size: 9.5px; line-height: 1.45; color: var(--body); white-space: normal; overflow: visible; text-overflow: clip; word-break: break-word; }
+.specimen-demo { grid-column: 3 / span 2; grid-row: 3; margin-top: 4px; }
+.try-example { background: none; border: none; border-bottom: 1px solid rgba(10, 111, 134, .35); padding: 0 0 1px; color: var(--accent); font-family: var(--sans); font-size: 12px; font-weight: 500; cursor: pointer; }
+.try-example:hover { border-bottom-color: var(--accent); }
 
 /* Non-home tool layout */
 .tool-section { border-top: none; padding: 64px 0; }
