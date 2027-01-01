@@ -12,8 +12,12 @@
   const processingTime = $('processingTime');
   const processingNote = $('processingNote');
   const workPhoto = $('workPhoto');
+  const workHalo = $('workHalo');
   const successOverlay = $('successOverlay');
+  const successLogo = $('successLogo');
   let successTimer = null;
+  let revealTimer = null;
+  let fxTimer = null;
   const selectionEl = $('selection');
   const selectionThumb = $('selectionThumb');
   const selectionName = $('selectionName');
@@ -31,6 +35,17 @@
   let phaseTimer = null;
   let startTs = 0;
   let busy = false;
+
+  function clearFxTimers() {
+    if (revealTimer) clearTimeout(revealTimer);
+    if (fxTimer) clearTimeout(fxTimer);
+    if (successTimer) clearTimeout(successTimer);
+    revealTimer = null;
+    fxTimer = null;
+    successTimer = null;
+    if (successOverlay) successOverlay.hidden = true;
+    if (flowEl) flowEl.classList.remove('fx-active');
+  }
 
   function setStatus(msg, cls = '') {
     if (!statusEl) return;
@@ -56,10 +71,11 @@
 
   function setFlowIdle() {
     if (!flowEl) return;
+    clearFxTimers();
     if (phaseTimer) clearTimeout(phaseTimer);
     phaseTimer = null;
     flowEl.hidden = false;
-    flowEl.classList.remove('is-working', 'phase-2', 'is-done');
+    flowEl.classList.remove('is-working', 'phase-2', 'is-done', 'fx-active');
     flowEl.classList.add('is-idle');
     flowEl.querySelectorAll('.flow-loading').forEach(el => { el.hidden = false; });
     flowEl.querySelectorAll('.flow-populated').forEach(el => { el.hidden = true; });
@@ -124,6 +140,7 @@
   }
 
   function startProgress() {
+    clearFxTimers();
     if (phaseTimer) clearTimeout(phaseTimer);
     phaseTimer = null;
     if (flowEl) {
@@ -145,23 +162,13 @@
     }, 100);
   }
 
-  function playSuccessOverlay() {
-    if (!successOverlay) return;
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (successTimer) clearTimeout(successTimer);
-    successOverlay.hidden = true;
-    void successOverlay.offsetWidth;
-    successOverlay.hidden = false;
-    successTimer = setTimeout(() => { successOverlay.hidden = true; successTimer = null; }, 2250);
-  }
-
-  function finishFlowSuccess() {
+  function applyDoneState() {
     if (elapsedTimer) clearInterval(elapsedTimer);
     if (phaseTimer) clearTimeout(phaseTimer);
     elapsedTimer = null;
     phaseTimer = null;
     if (flowEl) {
-      flowEl.classList.remove('is-idle', 'is-working', 'phase-2');
+      flowEl.classList.remove('is-idle', 'is-working', 'phase-2', 'fx-active');
       flowEl.classList.add('is-done');
       flowEl.querySelectorAll('.flow-loading').forEach(el => { el.hidden = true; });
       flowEl.querySelectorAll('.flow-populated').forEach(el => { el.hidden = false; });
@@ -172,7 +179,57 @@
     if (processingTime) processingTime.hidden = true;
     if (processingNote) processingNote.hidden = true;
     setBusy(false);
-    playSuccessOverlay();
+  }
+
+  function playSuccessOverlay() {
+    if (!successOverlay) { applyDoneState(); return; }
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) { applyDoneState(); return; }
+    if (revealTimer) clearTimeout(revealTimer);
+    if (fxTimer) clearTimeout(fxTimer);
+    const rect = workHalo ? workHalo.getBoundingClientRect() : null;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    if (rect && rect.width > 0 && successLogo) {
+      const logoW = rect.width * 580 / 241;
+      const logoH = logoW * 340 / 580;
+      const hx = rect.left + rect.width / 2;
+      const hy = rect.top + rect.height / 2;
+      const haloOffX = (298.5 - 10) / 580 - 0.5;
+      const haloOffY = (50.5 - 5) / 340 - 0.5;
+      const dx = hx - vw / 2 - haloOffX * logoW;
+      const dy = hy - vh / 2 - haloOffY * logoH;
+      successLogo.style.setProperty('--logo-w', `${logoW}px`);
+      successLogo.style.setProperty('--dx', `${dx}px`);
+      successLogo.style.setProperty('--dy', `${dy}px`);
+    }
+    if (flowEl) flowEl.classList.add('fx-active', 'phase-2');
+    successOverlay.hidden = true;
+    void successOverlay.offsetWidth;
+    successOverlay.hidden = false;
+    revealTimer = setTimeout(() => {
+      applyDoneState();
+      revealTimer = null;
+    }, 1850);
+    fxTimer = setTimeout(() => {
+      successOverlay.hidden = true;
+      flowEl?.classList.remove('fx-active');
+      fxTimer = null;
+    }, 2600);
+  }
+
+  function finishFlowSuccess() {
+    if (elapsedTimer) clearInterval(elapsedTimer);
+    if (phaseTimer) clearTimeout(phaseTimer);
+    elapsedTimer = null;
+    phaseTimer = null;
+    if (flowEl) flowEl.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (successOverlay && !reduce) {
+      playSuccessOverlay();
+    } else {
+      applyDoneState();
+    }
   }
 
   function failFlow() {
@@ -180,6 +237,7 @@
     if (phaseTimer) clearTimeout(phaseTimer);
     elapsedTimer = null;
     phaseTimer = null;
+    clearFxTimers();
     setFlowIdle();
     setBusy(false);
   }
@@ -237,7 +295,6 @@
       }
       finishFlowSuccess();
       setStatus('');
-      flowEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } catch (e) {
       failFlow();
       setStatus('Network or server error while processing the image. Please try again.', 'error');
