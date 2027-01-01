@@ -91,11 +91,10 @@
   <div class="flow is-idle" id="flow">
     <div class="work-layer" aria-hidden="true">
       <img id="workPhoto" class="work-photo" alt="">
-      <img class="work-halo" src="/static/halo-only.svg" alt="">
+      <img class="work-halo" src="/static/halo-spin.svg" alt="">
     </div>
     <div class="flow-head">
       <div class="flow-head-left">
-        <img class="flow-wings" src="/static/wings-only.svg" alt="" aria-hidden="true">
         <span class="processing-spinner" id="flowSpinner" aria-hidden="true" hidden></span>
         <span class="processing-label" id="processingLabel">Decoding incoming QR code…</span>
       </div>
@@ -364,6 +363,10 @@
   </div>
   <div class="container copyright">© 2026 {{ brand }}. All rights reserved.</div>
 </footer>
+<div class="success-overlay" id="successOverlay" hidden aria-hidden="true">
+  <div class="success-flash"></div>
+  <div class="success-logo-spin"><img class="success-logo" src="/static/logo-wings.svg" alt=""></div>
+</div>
 <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Image preview">
   <button class="lightbox-close" id="lightboxClose" type="button" aria-label="Close preview">Close ×</button>
   <img id="lightboxImg" alt="">

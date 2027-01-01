@@ -12,6 +12,8 @@
   const processingTime = $('processingTime');
   const processingNote = $('processingNote');
   const workPhoto = $('workPhoto');
+  const successOverlay = $('successOverlay');
+  let successTimer = null;
   const selectionEl = $('selection');
   const selectionThumb = $('selectionThumb');
   const selectionName = $('selectionName');
@@ -143,6 +145,16 @@
     }, 100);
   }
 
+  function playSuccessOverlay() {
+    if (!successOverlay) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (successTimer) clearTimeout(successTimer);
+    successOverlay.hidden = true;
+    void successOverlay.offsetWidth;
+    successOverlay.hidden = false;
+    successTimer = setTimeout(() => { successOverlay.hidden = true; successTimer = null; }, 2250);
+  }
+
   function finishFlowSuccess() {
     if (elapsedTimer) clearInterval(elapsedTimer);
     if (phaseTimer) clearTimeout(phaseTimer);
@@ -160,6 +172,7 @@
     if (processingTime) processingTime.hidden = true;
     if (processingNote) processingNote.hidden = true;
     setBusy(false);
+    playSuccessOverlay();
   }
 
   function failFlow() {
