@@ -232,8 +232,6 @@ PAGES = {
         "content_blocks": [
             {"type": "h2", "text": "Service"},
             {"type": "p", "text": f"{BRAND} is provided as-is. Recovery depends on how much of the QR code is visible and intact, so we do not guarantee recovery of every damaged code. You are responsible for having the right to access the data encoded in images you upload."},
-            {"type": "h2", "text": "Trademarks"},
-            {"type": "p", "text": f"QR Code is a registered trademark of DENSO WAVE INCORPORATED. {BRAND} is not affiliated with or endorsed by DENSO WAVE."},
         ],
     },
     "/api-docs": {
