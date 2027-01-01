@@ -223,7 +223,13 @@
     if (phaseTimer) clearTimeout(phaseTimer);
     elapsedTimer = null;
     phaseTimer = null;
-    if (flowEl) flowEl.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+    if (flowEl) {
+      const root = document.documentElement;
+      const prev = root.style.scrollBehavior;
+      root.style.scrollBehavior = 'auto';
+      flowEl.scrollIntoView({ block: 'nearest' });
+      root.style.scrollBehavior = prev;
+    }
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (successOverlay && !reduce) {
       playSuccessOverlay();
