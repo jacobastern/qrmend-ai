@@ -70,7 +70,9 @@
     flowEl.classList.remove('is-working', 'phase-2', 'is-done');
     flowEl.classList.add('is-idle');
     recoverBtn.hidden = false;
+    recoverBtn.disabled = false;
     clearSelectionBtn.hidden = false;
+    clearSelectionBtn.disabled = false;
     consentCheckbox.closest('label').hidden = false;
     selectionEl.classList.remove('completed');
     flowEl.querySelectorAll('.flow-loading').forEach(el => { el.hidden = false; });
@@ -179,8 +181,10 @@
     if (processingLabel) processingLabel.textContent = 'Recovered';
     if (processingNote) processingNote.hidden = true;
     setBusy(false);
-    recoverBtn.hidden = true;
-    clearSelectionBtn.hidden = true;
+    recoverBtn.hidden = false;
+    recoverBtn.disabled = true;
+    clearSelectionBtn.hidden = false;
+    clearSelectionBtn.disabled = false;
     consentCheckbox.closest('label').hidden = true;
     selectionEl.classList.add('completed');
   }
@@ -285,7 +289,6 @@
   }
 
   pickBtn?.addEventListener('click', (e) => { e.stopPropagation(); fileInput.click(); });
-  $('replaceBtn').addEventListener('click', () => { fileInput.value = ''; fileInput.click(); });
   dropzone.addEventListener('click', () => { if (!busy) fileInput.click(); });
   dropzone.addEventListener('keydown', (e) => {
     if (busy) return;

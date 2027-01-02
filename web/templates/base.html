@@ -81,7 +81,6 @@
       <span class="selection-size" id="selectionSize"></span>
     </div>
     <div class="selection-actions">
-      <div class="original-note">Original photo<button class="btn btn-secondary" type="button" id="replaceBtn">Choose another image</button></div>
       <div class="selection-buttons">
         <button class="btn btn-primary" id="recoverBtn" type="button">Recover QR code</button>
         <button class="btn btn-secondary" id="clearSelectionBtn" type="button">Clear</button>
@@ -187,7 +186,7 @@
           <p class="bench-detail">Benchmark: Out of {{ stats.n }} QR codes that conventional scanners cannot read, QR Angel recovers {{ stats.best_correct }}</p>
           <div class="bench-highlights">
             <figure class="bench-highlight">
-              <img src="/static/bench/hardest_recovered.jpg" alt="Toughest recovered QR code example" loading="lazy">
+              <img src="/static/bench/hardest_recovered.jpg?v=20270102c" alt="Toughest recovered QR code example" loading="lazy">
               <figcaption><b>Recovered</b><span>All other tools failed</span></figcaption>
             </figure>
             <figure class="bench-highlight is-miss">

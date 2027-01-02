@@ -22,5 +22,11 @@ services:
         value: "2"
       - key: QR_DET_TIME_BUDGET
         value: "20"
+      - key: QR_OPTIN_EMAIL
+        value: qrangel7777@gmail.com
+      - key: QR_OPTIN_FROM
+        value: "QR Angel <onboarding@resend.dev>"
+      - key: RESEND_API_KEY
+        sync: false
       - key: DEEPINFRA_API_KEY
         sync: false

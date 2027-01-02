@@ -22,11 +22,12 @@ import zipfile
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Optional
+from urllib.request import Request as UrlRequest, urlopen
 
 import cv2
 cv2.setNumThreads(1)
 import numpy as np
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -46,6 +47,9 @@ MODEL_PATH = Path(os.environ.get("QR_AI_MODEL", str(ROOT / "models" / "module_cl
 OPTIN_DIR = Path(os.environ.get("QR_OPTIN_DIR", str(ROOT / "data" / "optin")))
 OPTIN_TOKEN = os.environ.get("QR_OPTIN_TOKEN", "")
 MAX_UPLOAD_BYTES = 12 * 1024 * 1024
+OPTIN_EMAIL = os.environ.get("QR_OPTIN_EMAIL", "qrangel7777@gmail.com")
+OPTIN_FROM = os.environ.get("QR_OPTIN_FROM", "QR Angel <onboarding@resend.dev>")
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
 RECOVERY_WORKERS = max(1, int(os.environ.get("QR_RECOVERY_WORKERS", "1")))
 RECOVERY_CONCURRENCY = max(1, int(os.environ.get("QR_RECOVERY_CONCURRENCY", "2")))
 DET_TIME_BUDGET = float(os.environ.get("QR_DET_TIME_BUDGET", "20"))
@@ -456,7 +460,8 @@ async def health():
     return {"ok": True, "brand": BRAND, "ai_model": model is not None,
             "model_path": str(MODEL_PATH) if MODEL_PATH.exists() else None,
             "agent_fallback": _agent_enabled(), "agent_model": AGENT_MODEL, "version": "0.2.0",
-            "recovery_workers": RECOVERY_WORKERS, "recovery_concurrency": RECOVERY_CONCURRENCY}
+            "recovery_workers": RECOVERY_WORKERS, "recovery_concurrency": RECOVERY_CONCURRENCY,
+            "optin_email": OPTIN_EMAIL, "optin_email_configured": bool(RESEND_API_KEY)}
 
 
 def _decode_upload(data: bytes):
@@ -497,6 +502,37 @@ def _save_optin(data: bytes, filename: Optional[str], content_type: Optional[str
         print("optin save failed:", e, flush=True)
         return False
 
+
+
+
+def _send_optin_email(data: bytes, filename: Optional[str], content_type: Optional[str]):
+    """Send an explicitly opted-in image by email without storing it on the server."""
+    if not RESEND_API_KEY:
+        print("optin email skipped: RESEND_API_KEY not configured", flush=True)
+        return False
+    try:
+        safe_name = Path(filename or "qr-photo.jpg").name
+        if not safe_name or safe_name in (".", ".."):
+            safe_name = "qr-photo.jpg"
+        payload = {
+            "from": OPTIN_FROM,
+            "to": [OPTIN_EMAIL],
+            "subject": f"QR Angel opt-in photo: {safe_name}",
+            "text": "A visitor opted in to share this QR photo to help improve QR Angel.",
+            "attachments": [{"filename": safe_name, "content": base64.b64encode(data).decode("ascii")}],
+        }
+        req = UrlRequest(
+            "https://api.resend.com/emails",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(req, timeout=20) as resp:
+            print("optin email sent:", resp.status, safe_name, flush=True)
+            return 200 <= resp.status < 300
+    except Exception as e:
+        print("optin email failed:", e, flush=True)
+        return False
 
 
 def _agent_enabled():
@@ -571,18 +607,19 @@ def _agent_fallback_fix(img, data: bytes, det_res):
 
 
 @app.post("/api/fix")
-async def api_fix(file: UploadFile = File(...), allow_improve: str = Form("0")):
+async def api_fix(background_tasks: BackgroundTasks, file: UploadFile = File(...), allow_improve: str = Form("0")):
     data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
         return JSONResponse({"ok": False, "error": "Image too large (max 12 MB)."}, status_code=413)
     _decode_upload(data)
-    optin_saved = False
-    if allow_improve.strip().lower() in ("1", "true", "yes", "on"):
-        optin_saved = await asyncio.to_thread(_save_optin, data, file.filename, file.content_type)
+    optin_email = allow_improve.strip().lower() in ("1", "true", "yes", "on")
+    if optin_email:
+        # Fire-and-forget after the response; never part of the recovery time budget.
+        background_tasks.add_task(_send_optin_email, data, file.filename, file.content_type)
     result = await _run_recovery(_fix_worker, data, _agent_enabled(), DET_TIME_BUDGET)
     payload = dict(result.get("payload") or {})
     if payload.get("ok"):
-        payload["optin_saved"] = optin_saved
+        payload["optin_email_queued"] = optin_email
     return JSONResponse(payload, status_code=int(result.get("status", 200)))
 
 

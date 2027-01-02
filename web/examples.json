@@ -4,7 +4,7 @@
     "damage": "Skew / reflection",
     "display_text": "28 Weeks Later is back on DVD September 10th http://www.28weekslaterdvd.co.uk/infected/",
     "original": "/static/examples/roboflow_1359_original.jpg?v=20270102b",
-    "repaired": "/static/examples/roboflow_1359_repaired.jpg",
+    "repaired": "/static/examples/roboflow_1359_repaired.jpg?v=20270102c",
     "fresh": "/static/examples/roboflow_1359_fresh.png"
   },
   {
@@ -12,7 +12,7 @@
     "damage": "Tear / print",
     "display_text": "https://myqrcode.mobi/a102c91e",
     "original": "/static/examples/commons_commons_03463_original.jpg?v=20270102b",
-    "repaired": "/static/examples/commons_commons_03463_repaired.jpg",
+    "repaired": "/static/examples/commons_commons_03463_repaired.jpg?v=20270102c",
     "fresh": "/static/examples/commons_commons_03463_fresh.png"
   },
   {
@@ -20,7 +20,7 @@
     "damage": "Obstruction / reflection",
     "display_text": "http://www.leavehomesafe.gov.hk",
     "original": "/static/examples/commons_commons_01132_original.jpg?v=20270102b",
-    "repaired": "/static/examples/commons_commons_01132_repaired.jpg",
+    "repaired": "/static/examples/commons_commons_01132_repaired.jpg?v=20270102c",
     "fresh": "/static/examples/commons_commons_01132_fresh.png"
   },
   {
@@ -28,7 +28,7 @@
     "damage": "Distance / low light",
     "display_text": "https://www.facebook.com/Cat.MoMo.0w0/",
     "original": "/static/examples/commons_commons_00461_original.jpg?v=20270102b",
-    "repaired": "/static/examples/commons_commons_00461_repaired.jpg",
+    "repaired": "/static/examples/commons_commons_00461_repaired.jpg?v=20270102c",
     "fresh": "/static/examples/commons_commons_00461_fresh.png"
   }
 ]
