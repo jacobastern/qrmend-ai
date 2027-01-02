@@ -1607,6 +1607,16 @@ def decode_image(image_bgr: np.ndarray, ai_model=None, use_zxing: bool = True, t
             if flat_res is not None and flat_res.ok:
                 flat_res.elapsed = time.time() - t0
                 return flat_res
+            # tiny QR in large photos: run the flatten solver on upscaled density crops.
+            # Keep this bounded so the custom grid path still gets a turn.
+            if deadline is None or time.time() < deadline - 1.0:
+                fine_deadline = None
+                if deadline is not None:
+                    fine_deadline = min(deadline - 1.0, time.time() + max(2.0, min(14.0, float(time_budget or 15.0) * 0.70)))
+                fine_flat = _try_fine_flatten(image_bgr, fine_deadline, t0)
+                if fine_flat is not None and fine_flat.ok:
+                    fine_flat.elapsed = time.time() - t0
+                    return fine_flat
         except Exception:
             pass
 

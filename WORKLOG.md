@@ -34,3 +34,4 @@
 - 2027-01-02 — Cache-bust CSS/JS URLs and add no-cache revalidation for web assets so the new canvas animation loads on returning browsers.
 - 2027-01-02 — Website examples now use the full original benchmark images for all four examples (instead of cropped/re-encoded originals); versioned original URLs; regenerated script preserves full originals.
 - 2027-01-02 — Pipeline latency/reliability pass: time-sliced EAN flatten (initial 25% budget, retry with remaining budget after cheaper paths), moved API recovery/decode/repair onto bounded ProcessPoolExecutor workers with configurable QR_RECOVERY_WORKERS/QR_RECOVERY_CONCURRENCY, keeping FastAPI event loop responsive. Example 1 now recovers deterministically in ~10-12s; local two-worker test completed two hard examples in 11.9s wall.
+- 2027-01-02 — Kept fine_flatten in the initial bounded stage for large photos (fixes commons_commons_00547 while preserving fast custom-grid recovery for roboflow_1359).
