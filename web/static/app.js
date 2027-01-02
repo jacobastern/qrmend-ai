@@ -274,7 +274,7 @@
       setStatus('');
       const resp = await fetch(path);
       const blob = await resp.blob();
-      const name = path.split('/').pop() || 'sample.jpg';
+      const name = (path.split('/').pop() || 'sample.jpg').split('?')[0];
       const type = blob.type || (name.endsWith('.png') ? 'image/png' : 'image/jpeg');
       const file = new File([blob], name, { type });
       document.getElementById('fixer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
