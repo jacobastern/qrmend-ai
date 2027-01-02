@@ -1526,6 +1526,26 @@ def _try_ean_flatten(image_bgr: np.ndarray, deadline, t0: float):
     return None
 
 
+def _try_flatten_tail(image_bgr: np.ndarray, deadline, t0: float):
+    """Retry the expensive flatten stage with remaining budget after cheaper paths fail."""
+    if deadline is not None and time.time() >= deadline - 0.15:
+        return None
+    try:
+        tail_deadline = (deadline - 0.05) if deadline is not None else None
+        res = _try_ean_flatten(image_bgr, tail_deadline, t0)
+        if res is not None and res.ok:
+            res.elapsed = time.time() - t0
+            return res
+        if deadline is None or time.time() < deadline - 0.35:
+            fine = _try_fine_flatten(image_bgr, (deadline - 0.05) if deadline is not None else None, t0)
+            if fine is not None and fine.ok:
+                fine.elapsed = time.time() - t0
+                return fine
+    except Exception:
+        pass
+    return None
+
+
 def decode_image(image_bgr: np.ndarray, ai_model=None, use_zxing: bool = True, try_invert: bool = True,
                  max_grid_candidates: int = 4, verbose: bool = False, force_custom: bool = False,
                  time_budget: float = 15.0) -> DecodeResult:
@@ -1574,22 +1594,19 @@ def decode_image(image_bgr: np.ndarray, ai_model=None, use_zxing: bool = True, t
         except Exception:
             pass
 
-    # 1b2) EAN flatten/redraw pipeline (finder-square detector + grid solve + clean redraw)
+    # 1b2) EAN flatten/redraw pipeline. Give it a bounded initial slice so the
+    # cheaper custom-grid path below still gets a chance before the budget is gone.
     if (not force_custom) and (deadline is None or time.time() < deadline):
         try:
             flat_deadline = deadline
             if deadline is not None:
                 flat_deadline = (deadline - 2.6) if deadline is not None else None
+                slice_secs = max(1.5, min(5.0, float(time_budget or 15.0) * 0.25))
+                flat_deadline = min(flat_deadline, time.time() + slice_secs)
             flat_res = _try_ean_flatten(image_bgr, flat_deadline, t0)
             if flat_res is not None and flat_res.ok:
                 flat_res.elapsed = time.time() - t0
                 return flat_res
-            # 1b3) tiny QR in large photos: flatten solver on upscaled high-density crops
-            if deadline is not None and time.time() < deadline - 0.4:
-                fine_flat = _try_fine_flatten(image_bgr, deadline - 0.2, t0)
-                if fine_flat is not None and fine_flat.ok:
-                    fine_flat.elapsed = time.time() - t0
-                    return fine_flat
         except Exception:
             pass
 
@@ -1615,6 +1632,10 @@ def decode_image(image_bgr: np.ndarray, ai_model=None, use_zxing: bool = True, t
             res.H = np.diag([1.0 / sc, 1.0 / sc, 1.0]) @ res.H
             if res.corners is not None:
                 res.corners = np.asarray(res.corners, dtype=np.float32) / sc
+        if not res.ok and not force_custom:
+            tail = _try_flatten_tail(image_bgr, deadline, t0)
+            if tail is not None:
+                return tail
         res.elapsed = time.time() - t0
         return res
     gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
@@ -1650,6 +1671,10 @@ def decode_image(image_bgr: np.ndarray, ai_model=None, use_zxing: bool = True, t
     ok_orig, top_fixed = try_polarity(gray)
     if not ok_orig and try_invert and top_fixed < 0.75 and (deadline is None or time.time() < deadline):
         try_polarity(255 - gray, strict=True)
+    if (best is None or not best[11]) and not force_custom:
+        tail = _try_flatten_tail(image_bgr, deadline, t0)
+        if tail is not None:
+            return tail
     if best is None:
         return DecodeResult(ok=False, method="custom", elapsed=time.time() - t0)
     score, res, parsed, matrix, v, e_c, m_c, fd, fname, H, fscore, ok = best

@@ -6,6 +6,8 @@ _os.environ.setdefault("OMP_NUM_THREADS", "1")
 _os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 _os.environ.setdefault("MKL_NUM_THREADS", "1")
 
+import asyncio
+import atexit
 import base64
 import hashlib
 import html as html_mod
@@ -17,6 +19,7 @@ import sys
 import time
 import uuid
 import zipfile
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Optional
 
@@ -43,6 +46,9 @@ MODEL_PATH = Path(os.environ.get("QR_AI_MODEL", str(ROOT / "models" / "module_cl
 OPTIN_DIR = Path(os.environ.get("QR_OPTIN_DIR", str(ROOT / "data" / "optin")))
 OPTIN_TOKEN = os.environ.get("QR_OPTIN_TOKEN", "")
 MAX_UPLOAD_BYTES = 12 * 1024 * 1024
+RECOVERY_WORKERS = max(1, int(os.environ.get("QR_RECOVERY_WORKERS", "1")))
+RECOVERY_CONCURRENCY = max(1, int(os.environ.get("QR_RECOVERY_CONCURRENCY", "2")))
+DET_TIME_BUDGET = float(os.environ.get("QR_DET_TIME_BUDGET", "20"))
 
 
 def _load_web_json(name: str, default):
@@ -101,6 +107,113 @@ def get_ai_model():
             except Exception as e:
                 print("module classifier load failed:", e)
     return _AI_MODEL
+
+
+_FIX_EXECUTOR = None
+_FIX_SEM = None
+
+
+def _init_fix_worker():
+    get_ai_model()
+
+
+def _get_fix_executor():
+    global _FIX_EXECUTOR
+    if _FIX_EXECUTOR is None:
+        _FIX_EXECUTOR = ProcessPoolExecutor(max_workers=RECOVERY_WORKERS, initializer=_init_fix_worker)
+    return _FIX_EXECUTOR
+
+
+def _get_fix_sem():
+    global _FIX_SEM
+    if _FIX_SEM is None:
+        _FIX_SEM = asyncio.Semaphore(RECOVERY_CONCURRENCY)
+    return _FIX_SEM
+
+
+def _shutdown_fix_pool():
+    global _FIX_EXECUTOR
+    if _FIX_EXECUTOR is not None:
+        _FIX_EXECUTOR.shutdown(wait=False, cancel_futures=True)
+        _FIX_EXECUTOR = None
+
+
+atexit.register(_shutdown_fix_pool)
+
+
+async def _run_recovery(fn, *args):
+    loop = asyncio.get_running_loop()
+    sem = _get_fix_sem()
+    async with sem:
+        return await loop.run_in_executor(_get_fix_executor(), fn, *args)
+
+
+def _fix_worker(data: bytes, agent_enabled: bool, time_budget: float):
+    try:
+        img = _decode_upload(data)
+        model = get_ai_model()
+        t0 = time.time()
+        res = decode_image(img, ai_model=model, use_zxing=True, time_budget=time_budget)
+        elapsed = time.time() - t0
+        if not res.ok:
+            if agent_enabled:
+                try:
+                    agent_res = _agent_fallback_fix(img, data, res)
+                    if agent_res is not None:
+                        return {"status": 200, "payload": agent_res}
+                except Exception as e:
+                    print("agent fallback error:", e, flush=True)
+            return {"status": 422, "payload": {
+                "ok": False,
+                "error": "Could not decode this QR code. Try cropping closer, reducing glare, or uploading a sharper image.",
+                "elapsed": elapsed, "agent_tried": agent_enabled}}
+        repaired = repair_image(img, res)
+        clean = make_clean_crop(img, res)
+        fresh_img, fresh_meta = fresh_qr_image(res.text, version=res.version, ec=res.ec, mask=res.mask, box_size=12, border=4)
+        fresh_bgr = cv2.cvtColor(np.array(fresh_img), cv2.COLOR_RGB2BGR)
+        fresh_svg = fresh_qr_svg(res.text, version=res.version, ec=res.ec, mask=res.mask, border=4)
+        return {"status": 200, "payload": {
+            "ok": True, "text": res.text, "version": res.version, "ec": res.ec, "mask": res.mask,
+            "method": res.method, "used": res.used, "redundancy": res.redundancy,
+            "elapsed": elapsed, "ai_used": model is not None, "fresh_meta": fresh_meta,
+            "repaired_png": _b64_png(repaired), "clean_qr_png": _b64_png(clean),
+            "fresh_png": _b64_png(fresh_bgr), "fresh_svg": fresh_svg}}
+    except HTTPException as e:
+        return {"status": e.status_code, "payload": {"ok": False, "error": e.detail}}
+    except Exception as e:
+        print("fix worker error:", e, flush=True)
+        return {"status": 500, "payload": {"ok": False, "error": "Recovery worker failed."}}
+
+
+def _decode_worker(data: bytes, time_budget: float):
+    try:
+        img = _decode_upload(data)
+        res = decode_image(img, ai_model=get_ai_model(), use_zxing=True, time_budget=time_budget)
+        return {"status": 200, "payload": {
+            "ok": res.ok, "text": res.text, "version": res.version, "ec": res.ec, "mask": res.mask,
+            "method": res.method, "elapsed": res.elapsed, "fixed_score": res.fixed_score}}
+    except HTTPException as e:
+        return {"status": e.status_code, "payload": {"ok": False, "error": e.detail}}
+    except Exception as e:
+        print("decode worker error:", e, flush=True)
+        return {"status": 500, "payload": {"ok": False, "error": "Decode worker failed."}}
+
+
+def _repair_worker(data: bytes, time_budget: float):
+    try:
+        img = _decode_upload(data)
+        res = decode_image(img, ai_model=get_ai_model(), use_zxing=True, time_budget=time_budget)
+        if not res.ok:
+            return {"status": 422, "payload": {"ok": False, "error": "Could not decode this QR code."}}
+        repaired = repair_image(img, res)
+        return {"status": 200, "payload": {
+            "ok": True, "text": res.text, "version": res.version, "ec": res.ec, "mask": res.mask,
+            "repaired_png": _b64_png(repaired)}}
+    except HTTPException as e:
+        return {"status": e.status_code, "payload": {"ok": False, "error": e.detail}}
+    except Exception as e:
+        print("repair worker error:", e, flush=True)
+        return {"status": 500, "payload": {"ok": False, "error": "Repair worker failed."}}
 
 
 FAQS = []
@@ -342,7 +455,8 @@ async def health():
     model = get_ai_model()
     return {"ok": True, "brand": BRAND, "ai_model": model is not None,
             "model_path": str(MODEL_PATH) if MODEL_PATH.exists() else None,
-            "agent_fallback": _agent_enabled(), "agent_model": AGENT_MODEL, "version": "0.2.0"}
+            "agent_fallback": _agent_enabled(), "agent_model": AGENT_MODEL, "version": "0.2.0",
+            "recovery_workers": RECOVERY_WORKERS, "recovery_concurrency": RECOVERY_CONCURRENCY}
 
 
 def _decode_upload(data: bytes):
@@ -461,48 +575,15 @@ async def api_fix(file: UploadFile = File(...), allow_improve: str = Form("0")):
     data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
         return JSONResponse({"ok": False, "error": "Image too large (max 12 MB)."}, status_code=413)
-    img = _decode_upload(data)
+    _decode_upload(data)
     optin_saved = False
     if allow_improve.strip().lower() in ("1", "true", "yes", "on"):
-        optin_saved = _save_optin(data, file.filename, file.content_type)
-    t0 = time.time()
-    model = get_ai_model()
-    res = decode_image(img, ai_model=model, use_zxing=True, time_budget=20.0)
-    elapsed = time.time() - t0
-    if not res.ok:
-        # Optional server-side fallback: DeepSeek + tools + script sandbox
-        if _agent_enabled():
-            try:
-                agent_res = _agent_fallback_fix(img, data, res)
-                if agent_res is not None:
-                    agent_res["optin_saved"] = optin_saved
-                    return agent_res
-            except Exception as e:
-                print("agent fallback error:", e)
-        return JSONResponse({"ok": False, "error": "Could not decode this QR code. Try cropping closer, reducing glare, or uploading a sharper image.", "elapsed": elapsed, "agent_tried": _agent_enabled(), "optin_saved": optin_saved}, status_code=422)
-    repaired = repair_image(img, res)
-    clean = make_clean_crop(img, res)
-    fresh_img, fresh_meta = fresh_qr_image(res.text, version=res.version, ec=res.ec, mask=res.mask, box_size=12, border=4)
-    fresh_bgr = cv2.cvtColor(np.array(fresh_img), cv2.COLOR_RGB2BGR)
-    fresh_svg = fresh_qr_svg(res.text, version=res.version, ec=res.ec, mask=res.mask, border=4)
-    return {
-        "ok": True,
-        "text": res.text,
-        "version": res.version,
-        "ec": res.ec,
-        "mask": res.mask,
-        "method": res.method,
-        "used": res.used,
-        "redundancy": res.redundancy,
-        "elapsed": elapsed,
-        "ai_used": model is not None,
-        "optin_saved": optin_saved,
-        "fresh_meta": fresh_meta,
-        "repaired_png": _b64_png(repaired),
-        "clean_qr_png": _b64_png(clean),
-        "fresh_png": _b64_png(fresh_bgr),
-        "fresh_svg": fresh_svg,
-    }
+        optin_saved = await asyncio.to_thread(_save_optin, data, file.filename, file.content_type)
+    result = await _run_recovery(_fix_worker, data, _agent_enabled(), DET_TIME_BUDGET)
+    payload = dict(result.get("payload") or {})
+    if payload.get("ok"):
+        payload["optin_saved"] = optin_saved
+    return JSONResponse(payload, status_code=int(result.get("status", 200)))
 
 
 @app.post("/api/decode")
@@ -510,10 +591,8 @@ async def api_decode(file: UploadFile = File(...)):
     data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
         return JSONResponse({"ok": False, "error": "Image too large (max 12 MB)."}, status_code=413)
-    img = _decode_upload(data)
-    res = decode_image(img, ai_model=get_ai_model(), use_zxing=True, time_budget=20.0)
-    return {"ok": res.ok, "text": res.text, "version": res.version, "ec": res.ec, "mask": res.mask,
-            "method": res.method, "elapsed": res.elapsed, "fixed_score": res.fixed_score}
+    result = await _run_recovery(_decode_worker, data, DET_TIME_BUDGET)
+    return JSONResponse(result.get("payload") or {}, status_code=int(result.get("status", 200)))
 
 
 @app.post("/api/repair")
@@ -521,13 +600,8 @@ async def api_repair(file: UploadFile = File(...)):
     data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
         return JSONResponse({"ok": False, "error": "Image too large (max 12 MB)."}, status_code=413)
-    img = _decode_upload(data)
-    res = decode_image(img, ai_model=get_ai_model(), use_zxing=True, time_budget=20.0)
-    if not res.ok:
-        return JSONResponse({"ok": False, "error": "Could not decode this QR code."}, status_code=422)
-    repaired = repair_image(img, res)
-    return {"ok": True, "text": res.text, "version": res.version, "ec": res.ec, "mask": res.mask,
-            "repaired_png": _b64_png(repaired)}
+    result = await _run_recovery(_repair_worker, data, DET_TIME_BUDGET)
+    return JSONResponse(result.get("payload") or {}, status_code=int(result.get("status", 200)))
 
 
 @app.post("/api/regenerate")
