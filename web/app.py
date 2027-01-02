@@ -75,6 +75,14 @@ AGENT_FALLBACK = os.environ.get("QR_AGENT_FALLBACK", "auto")
 
 app = FastAPI(title=f"{BRAND} API", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+@app.middleware("http")
+async def revalidate_web_assets(request, call_next):
+    response = await call_next(request)
+    if request.url.path.endswith((".js", ".css")):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
