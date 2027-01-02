@@ -6,18 +6,14 @@
   const sampleBtn = $('sampleBtn');
   const statusEl = $('status');
   const flowEl = $('flow');
-  const flowSpinner = $('flowSpinner');
-  const flowValidated = $('flowValidated');
+  const resetBtn = $('resetBtn');
   const processingLabel = $('processingLabel');
-  const processingTime = $('processingTime');
   const processingNote = $('processingNote');
   const workPhoto = $('workPhoto');
   const workHalo = $('workHalo');
-  const successOverlay = $('successOverlay');
-  const successLogo = $('successLogo');
-  let successTimer = null;
-  let revealTimer = null;
-  let fxTimer = null;
+  const canvas = $('flight');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let flight, finishTimer;
   const selectionEl = $('selection');
   const selectionThumb = $('selectionThumb');
   const selectionName = $('selectionName');
@@ -36,15 +32,11 @@
   let startTs = 0;
   let busy = false;
 
-  function clearFxTimers() {
-    if (revealTimer) clearTimeout(revealTimer);
-    if (fxTimer) clearTimeout(fxTimer);
-    if (successTimer) clearTimeout(successTimer);
-    revealTimer = null;
-    fxTimer = null;
-    successTimer = null;
-    if (successOverlay) successOverlay.hidden = true;
-    if (flowEl) flowEl.classList.remove('fx-active');
+  function endFlight() {
+    clearTimeout(finishTimer);
+    flight?.stop();
+    flight = null;
+    canvas.classList.remove('flying');
   }
 
   function setStatus(msg, cls = '') {
@@ -71,21 +63,20 @@
 
   function setFlowIdle() {
     if (!flowEl) return;
-    clearFxTimers();
+    endFlight();
     if (phaseTimer) clearTimeout(phaseTimer);
     phaseTimer = null;
     flowEl.hidden = false;
-    flowEl.classList.remove('is-working', 'phase-2', 'is-done', 'fx-active');
+    flowEl.classList.remove('is-working', 'phase-2', 'is-done');
     flowEl.classList.add('is-idle');
+    recoverBtn.hidden = false;
+    clearSelectionBtn.hidden = false;
+    consentCheckbox.closest('label').hidden = false;
+    selectionEl.classList.remove('completed');
     flowEl.querySelectorAll('.flow-loading').forEach(el => { el.hidden = false; });
     flowEl.querySelectorAll('.flow-populated').forEach(el => { el.hidden = true; });
-    if (flowSpinner) flowSpinner.hidden = true;
-    if (flowValidated) flowValidated.hidden = true;
-    if (processingLabel) processingLabel.textContent = 'Outputs';
-    if (processingTime) {
-      processingTime.hidden = false;
-      processingTime.textContent = '0.0s';
-    }
+    resetBtn.hidden = true;
+    if (processingLabel) processingLabel.textContent = 'Recovery preview';
     if (processingNote) processingNote.hidden = false;
   }
 
@@ -95,29 +86,29 @@
     flowEl.classList.remove('is-done', 'is-idle');
     flowEl.querySelectorAll('.flow-loading').forEach(el => { el.hidden = false; });
     flowEl.querySelectorAll('.flow-populated').forEach(el => { el.hidden = true; });
-    if (flowSpinner) flowSpinner.hidden = false;
-    if (flowValidated) flowValidated.hidden = true;
+    resetBtn.hidden = true;
     if (processingLabel) processingLabel.textContent = 'Decoding incoming QR code…';
-    if (processingTime) {
-      processingTime.hidden = false;
-      processingTime.textContent = '0.0s';
-    }
     if (processingNote) processingNote.hidden = false;
   }
 
   function clearSelection() {
+    if (busy) return;
     pendingFile = null;
+    current = null;
+    consentCheckbox.checked = false;
     clearPendingUrl();
     if (selectionEl) selectionEl.hidden = true;
     setFlowIdle();
     dropzone.hidden = false;
+    workPhoto.removeAttribute('src');
     if (selectionThumb) selectionThumb.removeAttribute('src');
     fileInput.value = '';
     if (!busy) setStatus('');
   }
 
   function selectFile(file) {
-    if (!file) return;
+    if (!file || busy) return;
+    consentCheckbox.checked = false;
     if (!file.type.startsWith('image/')) {
       setStatus('Please choose an image file (PNG, JPG or WEBP).', 'error');
       return;
@@ -140,7 +131,7 @@
   }
 
   function startProgress() {
-    clearFxTimers();
+    endFlight();
     if (phaseTimer) clearTimeout(phaseTimer);
     phaseTimer = null;
     if (flowEl) {
@@ -148,118 +139,87 @@
       flowEl.hidden = false;
       flowEl.classList.add('is-working');
       if (workPhoto && pendingUrl) workPhoto.src = pendingUrl;
+      const bounds = flowEl.getBoundingClientRect();
+      const top = innerWidth > 940 ? 96 : 8;
+      if (bounds.bottom > innerHeight-8 || bounds.top < top) {
+        const offset = Math.max(top, (innerHeight-bounds.height+top)/2);
+        window.scrollBy({ top: bounds.top-offset, behavior: reduced.matches ? 'instant' : 'smooth' });
+      }
+      if (!reduced.matches && window.angelFlight && canvas.getContext('2d')) {
+        flight = window.angelFlight(canvas, () => {
+          const r = workHalo.getBoundingClientRect();
+          return [r.left+r.width/2,r.top+r.height/2,r.width/2];
+        }, resume => {
+          applyDoneState();
+          requestAnimationFrame(() => requestAnimationFrame(resume));
+        }, endFlight);
+      }
       phaseTimer = setTimeout(() => {
         if (flowEl && flowEl.classList.contains('is-working')) flowEl.classList.add('phase-2');
       }, 1000);
     }
     startTs = performance.now();
-    elapsedTimer = setInterval(() => {
-      const sec = (performance.now() - startTs) / 1000;
-      if (processingTime) processingTime.textContent = `${sec.toFixed(1)}s`;
-      if (sec >= 20 && processingLabel && processingLabel.textContent !== 'Still working — badly damaged codes can take a minute.') {
-        processingLabel.textContent = 'Still working — badly damaged codes can take a minute.';
-      }
-    }, 100);
+    elapsedTimer = setTimeout(() => {
+      processingLabel.textContent = 'Still working on this photo…';
+    }, 20000);
   }
 
   function applyDoneState() {
-    if (elapsedTimer) clearInterval(elapsedTimer);
+    if (elapsedTimer) clearTimeout(elapsedTimer);
     if (phaseTimer) clearTimeout(phaseTimer);
     elapsedTimer = null;
     phaseTimer = null;
     if (flowEl) {
-      flowEl.classList.remove('is-idle', 'is-working', 'phase-2', 'fx-active');
+      flowEl.classList.remove('is-idle', 'is-working', 'phase-2');
       flowEl.classList.add('is-done');
       flowEl.querySelectorAll('.flow-loading').forEach(el => { el.hidden = true; });
       flowEl.querySelectorAll('.flow-populated').forEach(el => { el.hidden = false; });
     }
-    if (flowSpinner) flowSpinner.hidden = true;
-    if (flowValidated) flowValidated.hidden = false;
+    resetBtn.hidden = false;
     if (processingLabel) processingLabel.textContent = 'Recovered';
-    if (processingTime) processingTime.hidden = true;
     if (processingNote) processingNote.hidden = true;
     setBusy(false);
-  }
-
-  function playSuccessOverlay() {
-    if (!successOverlay) { applyDoneState(); return; }
-    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) { applyDoneState(); return; }
-    if (revealTimer) clearTimeout(revealTimer);
-    if (fxTimer) clearTimeout(fxTimer);
-    const rect = workHalo ? workHalo.getBoundingClientRect() : null;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    if (rect && rect.width > 0 && successLogo) {
-      const logoW = rect.width * 580 / 241;
-      const logoH = logoW * 340 / 580;
-      const hx = rect.left + rect.width / 2;
-      const hy = rect.top + rect.height / 2;
-      const haloOffX = (298.5 - 10) / 580 - 0.5;
-      const haloOffY = (50.5 - 5) / 340 - 0.5;
-      const dx = hx - vw / 2 - haloOffX * logoW;
-      const dy = hy - vh / 2 - haloOffY * logoH;
-      successLogo.style.setProperty('--logo-w', `${logoW}px`);
-      successLogo.style.setProperty('--dx', `${dx}px`);
-      successLogo.style.setProperty('--dy', `${dy}px`);
-    }
-    if (flowEl) flowEl.classList.add('fx-active', 'phase-2');
-    successOverlay.hidden = true;
-    void successOverlay.offsetWidth;
-    successOverlay.hidden = false;
-    revealTimer = setTimeout(() => {
-      applyDoneState();
-      revealTimer = null;
-    }, 1850);
-    fxTimer = setTimeout(() => {
-      successOverlay.hidden = true;
-      flowEl?.classList.remove('fx-active');
-      fxTimer = null;
-    }, 2600);
+    recoverBtn.hidden = true;
+    clearSelectionBtn.hidden = true;
+    consentCheckbox.closest('label').hidden = true;
+    selectionEl.classList.add('completed');
   }
 
   function finishFlowSuccess() {
-    if (elapsedTimer) clearInterval(elapsedTimer);
-    if (phaseTimer) clearTimeout(phaseTimer);
-    elapsedTimer = null;
-    phaseTimer = null;
-    if (flowEl) {
-      const root = document.documentElement;
-      const prev = root.style.scrollBehavior;
-      root.style.scrollBehavior = 'auto';
-      flowEl.scrollIntoView({ block: 'nearest' });
-      root.style.scrollBehavior = prev;
-    }
-    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (successOverlay && !reduce) {
-      playSuccessOverlay();
-    } else {
+    clearTimeout(elapsedTimer);
+    if (!flight || reduced.matches) {
+      endFlight();
       applyDoneState();
+      return;
     }
+    // Let the initial scroll and crossfade settle even on local/cache hits.
+    finishTimer = setTimeout(() => {
+      canvas.classList.add('flying');
+      flight.launch();
+      finishTimer = setTimeout(() => { applyDoneState(); endFlight(); }, 4500);
+    }, Math.max(0, 1100 - (performance.now()-startTs)));
   }
 
+  reduced.addEventListener('change', () => {
+    if (!reduced.matches) return;
+    endFlight();
+    if (busy && current) applyDoneState();
+  });
+
   function failFlow() {
-    if (elapsedTimer) clearInterval(elapsedTimer);
-    if (phaseTimer) clearTimeout(phaseTimer);
+    if (elapsedTimer) clearTimeout(elapsedTimer);
     elapsedTimer = null;
-    phaseTimer = null;
-    clearFxTimers();
     setFlowIdle();
     setBusy(false);
   }
 
   function resetResult() {
-    current = null;
-    setFlowIdle();
-    if (consentCheckbox) consentCheckbox.checked = false;
     clearSelection();
-    setBusy(false);
-    setStatus('');
-    fileInput.value = '';
   }
 
   async function runFix(file) {
     if (!file || busy) return;
+    current = null;
     setBusy(true);
     setStatus('');
     startProgress();
@@ -299,6 +259,8 @@
       } else {
         openBtn.hidden = true;
       }
+      $('openLinkBtn').closest('.flow-populated').querySelector('.link-warning').hidden = openBtn.hidden;
+      await Promise.allSettled([$('repairedImg').decode(), $('freshImg').decode()]);
       finishFlowSuccess();
       setStatus('');
     } catch (e) {
@@ -323,6 +285,7 @@
   }
 
   pickBtn?.addEventListener('click', (e) => { e.stopPropagation(); fileInput.click(); });
+  $('replaceBtn').addEventListener('click', () => { fileInput.value = ''; fileInput.click(); });
   dropzone.addEventListener('click', () => { if (!busy) fileInput.click(); });
   dropzone.addEventListener('keydown', (e) => {
     if (busy) return;
@@ -364,14 +327,14 @@
     });
   });
   recoverBtn?.addEventListener('click', () => {
-    if (pendingFile && !busy) runFix(pendingFile);
+    if (pendingFile && !busy && !current) runFix(pendingFile);
   });
   clearSelectionBtn?.addEventListener('click', () => {
     if (!busy) clearSelection();
   });
   $('resetBtn')?.addEventListener('click', () => {
     resetResult();
-    dropzone.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    dropzone.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'center' });
   });
   const copyBtn = $('copyBtn');
   if (copyBtn) copyBtn.addEventListener('click', async () => {
@@ -398,7 +361,7 @@
   }
 
   function openLightbox(img) {
-    if (!lightbox || !lightboxImg) return;
+    if (busy || !lightbox || !lightboxImg) return;
     const example = img.closest('.specimen-flow');
     lightboxGroup = example ? [...example.querySelectorAll('img')] : [img];
     lightboxIndex = Math.max(0, lightboxGroup.indexOf(img));
